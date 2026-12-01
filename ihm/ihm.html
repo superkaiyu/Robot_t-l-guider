@@ -357,7 +357,7 @@
                     <div class="tuile"><div class="libelle">Latitude</div><div class="kpi-value moyen perime" data-gps="lat">--</div></div>
                     <div class="tuile"><div class="libelle">Longitude</div><div class="kpi-value moyen perime" data-gps="lon">--</div></div>
                     <div class="tuile"><div class="libelle">Satellites</div><div class="kpi-value moyen" data-gps="sat">0</div><div class="unite">utilisés / vus</div></div>
-                    <div class="tuile"><div class="libelle">Vitesse</div><div class="kpi-value moyen" id="val-gps-vitesse">--</div><div class="unite">km/h</div></div>
+                    <div class="tuile"><div class="libelle">Vitesse</div><div class="kpi-value moyen" id="val-gps-vitesse">--</div><div class="unite" id="val-gps-vitesse-unite">km/h</div></div>
                     <div class="tuile"><div class="libelle">Altitude</div><div class="kpi-value moyen" id="val-gps-altitude">--</div><div class="unite">m</div></div>
                 </div>
                 <div class="gps-details">
@@ -955,7 +955,12 @@
             $('val-gps-vitesse').textContent = fix && data.gpsVitesseKmh !== undefined ? Number(data.gpsVitesseKmh).toFixed(1) : '--';
             $('val-gps-altitude').textContent = fix && data.gpsAltitude !== undefined ? Number(data.gpsAltitude).toFixed(1) : '--';
             $('val-gps-hdop').textContent = fix && data.gpsHdop !== undefined ? `${Number(data.gpsHdop).toFixed(2)}` : '—';
-            $('val-gps-cap').textContent = fix && data.gpsCap !== undefined ? `${Number(data.gpsCap).toFixed(0)}°` : '—';
+            // Immobile : vitesse et cap du GPS ne sont que du bruit (le robot met la vitesse à 0)
+            const brute = Number(data.gpsVitesseBruteKmh);
+            $('val-gps-vitesse-unite').textContent = fix && data.gpsImmobile && brute >= 0.5
+                ? `km/h · le GPS annonce ${brute.toFixed(1)}, bruit ignoré à l’arrêt` : 'km/h';
+            $('val-gps-cap').textContent = !fix || data.gpsCap === undefined ? '—'
+                : data.gpsImmobile ? '— (à l’arrêt)' : `${Number(data.gpsCap).toFixed(0)}°`;
             $('val-gps-heure').textContent = data.gpsHeureUTC || '—';
             if (data.gpsBroche !== undefined) {
                 $('val-gps-broche').textContent = data.gpsBroche ? `${data.gpsBroche} · ${data.gpsBauds} bauds (détecté automatiquement)`

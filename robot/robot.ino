@@ -364,7 +364,7 @@ bool gpsFixValide = false;
 bool gpsDejaFixe = false;
 int gpsSatellites = 0;          // satellites utilisés pour le calcul
 int gpsSatellitesVisibles = 0;  // satellites entendus (trames GSV)
-float gpsAltitude = 0, gpsVitesseKmh = 0, gpsCap = 0, gpsHdop = 0;
+float gpsAltitude = 0, gpsVitesseKmh = 0, gpsVitesseBruteKmh = 0, gpsCap = 0, gpsHdop = 0;
 char gpsHeureUTC[12] = "--:--:--";
 unsigned long dernierCaractereGpsMs = 0;
 const char* gpsEtat = "detection";  // detection | absent | illisible | recherche | fix | simulation
@@ -870,8 +870,12 @@ void lireGPS() {
                         + lireSatellitesVisibles(gsvGlonass) + lireSatellitesVisibles(gsvGalileo);
   if (gpsSatellitesVisibles < gpsSatellites) gpsSatellitesVisibles = gpsSatellites; // trames GSV d'un type non reconnu
   if (gps.altitude.isValid()) gpsAltitude = gps.altitude.meters();
-  if (gps.speed.isValid()) gpsVitesseKmh = gps.speed.kmph();
+  if (gps.speed.isValid()) gpsVitesseBruteKmh = gps.speed.kmph();
   if (gps.course.isValid()) gpsCap = gps.course.deg();
+  // Robot immobile (moteurs arrêtés, pas porté) : la "vitesse" calculée par le GPS n'est que le
+  // bruit des positions qui sautent (1 à 3 km/h en intérieur). On affiche et on enregistre 0.
+  bool vitesseCredible = robotEnMouvement() || (filtreGps.pret() && !filtreGps.immobile());
+  gpsVitesseKmh = vitesseCredible ? gpsVitesseBruteKmh : 0;
   if (gps.hdop.isValid()) gpsHdop = gps.hdop.hdop();
   if (gps.time.isValid()) {
     snprintf(gpsHeureUTC, sizeof(gpsHeureUTC), "%02d:%02d:%02d", gps.time.hour(), gps.time.minute(), gps.time.second());
@@ -983,6 +987,7 @@ void ajouterChampsGPS(String& t) {
   jsonChampInt(t, "gpsSatellitesVisibles", gpsSatellitesVisibles);
   jsonChamp(t, "gpsAltitude", gpsAltitude, 1);
   jsonChamp(t, "gpsVitesseKmh", gpsVitesseKmh, 1);
+  jsonChamp(t, "gpsVitesseBruteKmh", gpsVitesseBruteKmh, 1);
   jsonChamp(t, "gpsCap", gpsCap, 0);
   jsonChamp(t, "gpsHdop", gpsHdop, 2);
   jsonChampTexte(t, "gpsHeureUTC", gpsHeureUTC);
