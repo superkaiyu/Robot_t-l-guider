@@ -151,7 +151,7 @@ uint32_t apDeconnexionsAffichees = 0;
 // JOURNAL DES SESSIONS (onglet Sessions de l'IHM, tools/sessions.py)
 // =========================================================
 JournalSession journal;
-const char CODES_PILOTES[] = "-MIU"; // aucun, Manette, IHM, Urgence (même ordre que SourcePilote)
+const char CODES_PILOTES[] = "-MIUB"; // aucun, Manette, IHM, Urgence, Batterie faible (même ordre que SourcePilote)
 
 // =========================================================
 // BROCHAGE — choisi automatiquement selon la carte sélectionnée dans l'Arduino IDE
@@ -246,6 +246,7 @@ const float RAPPORT_DIVISEUR_BATTERIE = (30.0 + 10.0) / 10.0;
 const float TENSION_BATTERIE_ABSENTE = 2.0; // en dessous : pas de batterie branchée sur le pont
 // --- Mesure courant : capteur analogique. Sans capteur, la broche est reliée au GND -> 0 A.
 // Exemple ACS712-5A alimenté en 3V3 : offset ~1,65 V, ~0,185 V/A (à étalonner).
+const bool CAPTEUR_COURANT_BRANCHE = false; // true quand un capteur est relié à GPIO2 (sinon 0 A affiché "non mesuré")
 const float COURANT_OFFSET_V = 0.0;
 const float COURANT_AMPERES_PAR_VOLT = 1.0;
 
@@ -289,6 +290,17 @@ const float SEUIL_SOUS_TENSION_PACK = 9.0;
 const float SEUIL_SURTENSION_PACK = 12.6;
 const float SEUIL_SURINTENSITE = 10.0;
 
+// Blocage "batterie faible" : quand la charge (moyennée) reste à 25 % ou moins pendant 10 s,
+// les moteurs sont bloqués, quelle que soit la commande (manette ou IHM). Ils sont débloqués
+// quand la charge remonte à 30 % ou plus pendant 10 s (batterie rechargée ou changée).
+// Les 10 s et les 5 % d'écart évitent qu'un creux de tension au démarrage des moteurs bloque
+// le robot, ou qu'il se débloque tout seul quand la tension remonte au repos.
+// Pas de blocage quand aucune batterie n'est branchée sur le pont diviseur (banc d'essai).
+const bool SECURITE_BATTERIE_ACTIVE = true;
+const float SEUIL_BLOCAGE_BATTERIE_PCT = 25.0;
+const float SEUIL_DEBLOCAGE_BATTERIE_PCT = 30.0;
+const unsigned long DUREE_CONFIRMATION_BATTERIE_MS = 10000;
+
 // =========================================================
 // VARIABLES GLOBALES
 // =========================================================
@@ -313,8 +325,8 @@ struct CommandeSource {
 };
 CommandeSource cmdManette, cmdIhm;
 
-enum SourcePilote { PILOTE_AUCUN, PILOTE_MANETTE, PILOTE_IHM, PILOTE_ARRET_URGENCE };
-const char* NOMS_PILOTES[] = { "aucun", "manette", "ihm", "arret-urgence" };
+enum SourcePilote { PILOTE_AUCUN, PILOTE_MANETTE, PILOTE_IHM, PILOTE_ARRET_URGENCE, PILOTE_BATTERIE_FAIBLE };
+const char* NOMS_PILOTES[] = { "aucun", "manette", "ihm", "arret-urgence", "batterie-faible" };
 SourcePilote piloteActuel = PILOTE_AUCUN;
 
 unsigned long arretUrgenceDebutMs = 0;
@@ -333,6 +345,11 @@ double consommationAh = 0.0;
 int dernierPwrRoueG = 0, dernierPwrRoueD = 0;
 float mesVitesseRoueG = 0, mesVitesseRoueD = 0;
 float mesBatterie = 0, mesSoc = 0, mesCourant = 0;
+float socFiltre = -1;                       // charge moyennée sur quelques secondes (-1 = pas encore mesurée)
+bool batterieBloquee = false;               // true : moteurs bloqués pour batterie faible
+unsigned long debutConditionBatterieMs = 0;
+float puissanceW = 0, puissanceMaxW = 0;    // puissance électrique prise à la batterie (U x I)
+double energieWh = 0;
 const char* mesEtatBMS = "OK";
 float distanceTotale = 0.0;
 
@@ -574,6 +591,8 @@ void mettreAJourPilotage() {
 
   if (arretUrgenceActif()) {
     source = PILOTE_ARRET_URGENCE;
+  } else if (batterieBloquee) {
+    source = PILOTE_BATTERIE_FAIBLE;  // aucune commande acceptée : moteurs à 0
   } else if (commandeActive(cmdManette)) {
     source = PILOTE_MANETTE; g = cmdManette.rg; d = cmdManette.rd;
   } else if (commandeActive(cmdIhm)) {
@@ -623,7 +642,7 @@ float socDepuisTensionCellule(float v) {
 void rafraichirMesures(float deltaTSec) {
   // analogReadMilliVolts : tension corrigée par l'étalonnage d'usine de l'ADC (plus juste qu'analogRead)
   mesBatterie = analogReadMilliVolts(PIN_BATTERIE_ADC) / 1000.0 * RAPPORT_DIVISEUR_BATTERIE;
-  mesCourant = (analogReadMilliVolts(PIN_COURANT_ADC) / 1000.0 - COURANT_OFFSET_V) * COURANT_AMPERES_PAR_VOLT;
+  mesCourant = CAPTEUR_COURANT_BRANCHE ? (analogReadMilliVolts(PIN_COURANT_ADC) / 1000.0 - COURANT_OFFSET_V) * COURANT_AMPERES_PAR_VOLT : 0;
   if (mesCourant < 0) mesCourant = 0;
   mesSoc = socDepuisTensionCellule(mesBatterie / NB_CELLULES_EQUIVALENT);
 
@@ -638,6 +657,41 @@ void rafraichirMesures(float deltaTSec) {
 
   distanceTotale += fabs((mesVitesseRoueG + mesVitesseRoueD) / 2.0) * deltaTSec;
   consommationAh += mesCourant * deltaTSec / 3600.0;
+
+  puissanceW = mesBatterie * mesCourant;
+  if (puissanceW > puissanceMaxW) puissanceMaxW = puissanceW;
+  energieWh += puissanceW * deltaTSec / 3600.0;
+
+  surveillerBatterie(deltaTSec);
+}
+
+// Sécurité batterie faible (voir SEUIL_BLOCAGE_BATTERIE_PCT)
+void surveillerBatterie(float deltaTSec) {
+  if (mesBatterie < TENSION_BATTERIE_ABSENTE) { // pas de batterie sur le pont diviseur : banc d'essai
+    socFiltre = -1;
+    debutConditionBatterieMs = 0;
+    batterieBloquee = false;
+    return;
+  }
+  // Moyenne glissante sur environ 3 s : un creux de tension au démarrage des moteurs ne compte pas
+  float k = deltaTSec / 3.0f;
+  if (k > 1) k = 1;
+  socFiltre = socFiltre < 0 ? mesSoc : socFiltre + (mesSoc - socFiltre) * k;
+  if (!SECURITE_BATTERIE_ACTIVE) { batterieBloquee = false; return; }
+
+  bool changer = batterieBloquee ? socFiltre >= SEUIL_DEBLOCAGE_BATTERIE_PCT : socFiltre <= SEUIL_BLOCAGE_BATTERIE_PCT;
+  if (!changer) { debutConditionBatterieMs = 0; return; }
+  if (debutConditionBatterieMs == 0) { debutConditionBatterieMs = millis() | 1; return; }
+  if (millis() - debutConditionBatterieMs < DUREE_CONFIRMATION_BATTERIE_MS) return;
+  debutConditionBatterieMs = 0;
+  batterieBloquee = !batterieBloquee;
+  String texte = batterieBloquee
+    ? "Robot bloqué : batterie à " + String(socFiltre, 0) + " % (" + String(mesBatterie, 2) + " V)"
+    : "Robot débloqué : batterie remontée à " + String(socFiltre, 0) + " %";
+  Serial.println("[Batterie] " + texte);
+  noterEvenement(batterieBloquee ? "blocage" : "deblocage", texte);
+  if (batterieBloquee) declencherClignotement(20);
+  mettreAJourPilotage();
 }
 
 // =========================================================
@@ -978,6 +1032,19 @@ void construireTelemetrie(String& t) {
   jsonChampTexte(t, "etatBMS", mesEtatBMS);
   jsonChamp(t, "courant", mesCourant);
   jsonChamp(t, "consommation", consommationAh, 4);
+  // Puissances en temps réel
+  jsonChampBool(t, "courantMesure", CAPTEUR_COURANT_BRANCHE);
+  jsonChamp(t, "puissance", puissanceW, 1);
+  jsonChamp(t, "puissanceMax", puissanceMaxW, 1);
+  jsonChamp(t, "energie", energieWh, 3);
+  jsonChampInt(t, "rapportG", (long)(pwmDepuisPuissance(dernierPwrRoueG) * 100L / 255) * (dernierPwrRoueG < 0 ? -1 : 1));
+  jsonChampInt(t, "rapportD", (long)(pwmDepuisPuissance(dernierPwrRoueD) * 100L / 255) * (dernierPwrRoueD < 0 ? -1 : 1));
+  // Sécurité batterie faible
+  jsonChampBool(t, "batterieBloquee", batterieBloquee);
+  jsonChampBool(t, "securiteBatterie", SECURITE_BATTERIE_ACTIVE);
+  jsonChampInt(t, "seuilBlocage", (long)SEUIL_BLOCAGE_BATTERIE_PCT);
+  jsonChampInt(t, "seuilDeblocage", (long)SEUIL_DEBLOCAGE_BATTERIE_PCT);
+  jsonChamp(t, "socMoyen", socFiltre < 0 ? mesSoc : socFiltre, 1);
   jsonChampInt(t, "pwrRoueG", dernierPwrRoueG);
   jsonChampInt(t, "pwrRoueD", dernierPwrRoueD);
   jsonChampTexte(t, "pilote", NOMS_PILOTES[piloteActuel]);

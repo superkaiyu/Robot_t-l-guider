@@ -126,7 +126,10 @@
         .tuile .kpi-value.moyen { font-size: 18px; }
         .tuile .unite { font-size: 12px; color: var(--attenue); }
         .kpi-value.perime { color: var(--discret) !important; }
-        .jauge { height: 4px; background: var(--surface-3); margin-top: 6px; }
+        .jauge { height: 4px; background: var(--surface-3); margin-top: 6px; position: relative; }
+        .jauge::after { content: ''; position: absolute; left: var(--seuil, 25%); top: -3px; bottom: -3px; width: 2px; background: var(--rouge); }
+        .securite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 14px; font-size: 13px; color: var(--attenue); }
+        .securite b { color: var(--texte); }
         .jauge div { height: 100%; width: 0; background: var(--vert); }
 
         .section { margin-top: 18px; }
@@ -305,6 +308,22 @@
                     <div class="tuile"><div class="libelle">Consommation</div><div class="kpi-value" id="val-consommation">0.000</div><div class="unite">Ah</div></div>
                 </div>
 
+                <div class="section">
+                    <div class="section-titre"><h2>Puissances en temps réel</h2><small id="note-puissance" style="color:var(--attenue)"></small></div>
+                    <div class="tuiles">
+                        <div class="tuile"><div class="libelle">Puissance électrique</div><div class="kpi-value" id="val-puissance">0.0</div><div class="unite">W (tension × courant)</div></div>
+                        <div class="tuile"><div class="libelle">Moteur gauche</div><div class="kpi-value" id="val-rapport-g">0</div><div class="unite" id="val-tension-g">% de PWM</div></div>
+                        <div class="tuile"><div class="libelle">Moteur droit</div><div class="kpi-value" id="val-rapport-d">0</div><div class="unite" id="val-tension-d">% de PWM</div></div>
+                        <div class="tuile"><div class="libelle">Pic de puissance</div><div class="kpi-value" id="val-puissance-max">0.0</div><div class="unite">W</div></div>
+                        <div class="tuile"><div class="libelle">Énergie consommée</div><div class="kpi-value" id="val-energie">0.000</div><div class="unite">Wh</div></div>
+                    </div>
+                    <div class="charts-container">
+                        <div class="chart-box"><canvas id="powerChart"></canvas></div>
+                        <div class="chart-box"><canvas id="rapportChartG"></canvas></div>
+                        <div class="chart-box"><canvas id="rapportChartD"></canvas></div>
+                    </div>
+                </div>
+
                 <div class="section gps-resume" id="gps-resume" title="Ouvrir l'onglet GPS">
                     <div class="section-titre"><h2>Position GPS <span class="badge-etat-bms" data-gps="badge">robot non connecté</span></h2><small style="color:var(--attenue)">détails dans l'onglet GPS</small></div>
                     <div class="tuiles" style="margin-bottom:0">
@@ -395,6 +414,7 @@
             <div id="tab-bms" class="tab-pane">
                 <div class="section-titre"><h2>Batterie (3S) <span class="badge-etat-bms ok" id="badge-etat-bms">OK</span></h2></div>
                 <div class="bms-alerte" id="bms-alerte"><strong id="bms-alerte-texte">Protection déclenchée</strong></div>
+                <div class="securite"><span>Sécurité batterie faible : <b id="securite-etat">—</b></span><span id="securite-detail">blocage des moteurs à 25 % ou moins, déblocage à 30 %</span></div>
                 <div class="batterie-haut">
                     <svg class="anneau" viewBox="0 0 120 120" aria-label="Charge">
                         <circle class="fond-anneau" cx="60" cy="60" r="50"/>
@@ -551,7 +571,10 @@
         const distanceChartRoueG = new MiniChart('distanceChartRoueG', 'Distance (m)', 'bleu');
         const speedChartRoueD = new MiniChart('speedChartRoueD', 'Vitesse (m/s)', 'orange');
         const distanceChartRoueD = new MiniChart('distanceChartRoueD', 'Distance (m)', 'orange');
-        const tousLesCharts = [globalSpeedChart, consumptionChart, batteryChart, socChart, currentChart, speedChartRoueG, distanceChartRoueG, speedChartRoueD, distanceChartRoueD];
+        const powerChart = new MiniChart('powerChart', 'Puissance (W)', 'orange', { decimales: 1 });
+        const rapportChartG = new MiniChart('rapportChartG', 'Moteur gauche (% PWM)', 'bleu', { min: -100, max: 100, decimales: 0 });
+        const rapportChartD = new MiniChart('rapportChartD', 'Moteur droit (% PWM)', 'violet', { min: -100, max: 100, decimales: 0 });
+        const tousLesCharts = [globalSpeedChart, consumptionChart, batteryChart, socChart, currentChart, speedChartRoueG, distanceChartRoueG, speedChartRoueD, distanceChartRoueD, powerChart, rapportChartG, rapportChartD];
 
         // On ne redessine que les graphiques visibles, au rythme de l'écran.
         function boucleDessin() {
@@ -690,6 +713,7 @@
             'ihm': ['commandé depuis cette page', 'info'],
             'joystick-local': ['joystick du robot', 'info'],
             'arret-urgence': ['arrêt d’urgence', 'urgence'],
+            'batterie-faible': ['bloqué : batterie faible', 'alerte'],
         };
         function afficherPilote(pilote) {
             const [texte, classe] = NOMS_PILOTES[pilote] || ['robot non connecté', ''];
@@ -746,6 +770,7 @@
             else if (maintenant - demandeDepuisMs > 600) {
                 if (piloteRobot === 'manette') t = 'La manette a la priorité tant que son joystick n’est pas au centre.';
                 else if (piloteRobot === 'arret-urgence') t = 'Arrêt d’urgence en cours (bouton de la manette appuyé ?).';
+                else if (piloteRobot === 'batterie-faible') t = 'Robot bloqué : batterie trop faible. Recharger ou changer la batterie.';
                 else if (piloteRobot === 'aucun' || piloteRobot === null) t = 'Le robot ne reçoit pas la commande (liaison WiFi ?).';
             }
             el.textContent = t;
@@ -1173,6 +1198,7 @@
                 }
                 if (data.gpsLat !== undefined) afficherGPS(data);
                 afficherLiaisons(data);
+                if (data.puissance !== undefined) afficherPuissances(data);
             } catch(e) { console.warn('Trame invalide:', data, e); }
         }
 
@@ -1208,6 +1234,42 @@
         $('ip-esp32').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-connect-esp32').click(); });
 
         // ==================== AFFICHAGE TÉLÉMÉTRIE ====================
+        // Puissances en temps réel + sécurité batterie faible (mêmes champs que la télémétrie du robot)
+        let batterieBloqueeVue = false, dernierPushPuissanceMs = 0;
+        function afficherPuissances(d) {
+            const tensionOk = Number(d.batterie) >= 2;
+            const courantOk = d.courantMesure !== false;
+            $('val-puissance').textContent = courantOk ? Number(d.puissance).toFixed(1) : '—';
+            $('val-puissance-max').textContent = courantOk ? Number(d.puissanceMax).toFixed(1) : '—';
+            $('val-energie').textContent = courantOk ? Number(d.energie).toFixed(3) : '—';
+            $('note-puissance').textContent = !courantOk ? 'pas de capteur de courant : puissance non mesurée (CAPTEUR_COURANT_BRANCHE dans robot.ino)'
+                : !tensionOk ? 'batterie non branchée sur le pont diviseur' : '';
+            [['g', Number(d.rapportG) || 0], ['d', Number(d.rapportD) || 0]].forEach(([c, r]) => {
+                $('val-rapport-' + c).textContent = `${r > 0 ? '+' : ''}${r}`;
+                $('val-tension-' + c).textContent = tensionOk ? `% de PWM · ≈ ${(Number(d.batterie) * Math.abs(r) / 100).toFixed(1)} V au moteur` : '% de PWM';
+            });
+
+            if (d.seuilBlocage !== undefined) {
+                document.documentElement.style.setProperty('--seuil', `${d.seuilBlocage}%`);
+                const etat = $('securite-etat');
+                etat.textContent = !d.securiteBatterie ? 'désactivée' : !tensionOk ? 'en veille (pas de batterie mesurée)'
+                    : d.batterieBloquee ? `ROBOT BLOQUÉ (charge ${Math.round(d.socMoyen)} %)` : `active, charge ${Math.round(d.socMoyen)} %`;
+                etat.style.color = d.batterieBloquee ? 'var(--rouge)' : '';
+                $('securite-detail').textContent = `blocage des moteurs à ${d.seuilBlocage} % ou moins, déblocage à ${d.seuilDeblocage} %`;
+                if (d.batterieBloquee && !batterieBloqueeVue)
+                    afficherBandeau(`Batterie à ${Math.round(d.socMoyen)} % : le robot est bloqué par sécurité (seuil ${d.seuilBlocage} %). Il repartira quand la batterie sera remontée à ${d.seuilDeblocage} % (recharge ou changement).`);
+                if (!d.batterieBloquee && batterieBloqueeVue) $('bandeau-alerte').classList.remove('visible');
+                batterieBloqueeVue = !!d.batterieBloquee;
+            }
+
+            const maintenant = performance.now();
+            if (maintenant - dernierPushPuissanceMs < 95) return;
+            dernierPushPuissanceMs = maintenant;
+            powerChart.push(courantOk ? Number(d.puissance) || 0 : 0);
+            rapportChartG.push(Number(d.rapportG) || 0);
+            rapportChartD.push(Number(d.rapportD) || 0);
+        }
+
         function afficherTelemetrie(vG, vD, distance, batterie, soc, etat, courant, consommation, deltaT) {
             const vitesseGlobale = (vG+vD)/2;
             if (deltaT>0) { distanceCumuleeRoueG += Math.abs(vG)*deltaT; distanceCumuleeRoueD += Math.abs(vD)*deltaT; }
@@ -1387,13 +1449,18 @@
             return { pwrRoueG, pwrRoueD };
         }
 
+        let demoBloque = false, demoPuissanceMax = 0, demoEnergie = 0;
         setInterval(() => {
             const cmd = boucleCommande();
             if (!cmd) return; // robot réel : la télémétrie arrive par le réseau
 
             // ---- Mode démo (robot non connecté) ----
-            const { pwrRoueG, pwrRoueD } = cmd;
+            // Même sécurité que le robot : bloqué à 25 % ou moins, débloqué à 30 %
+            if (!demoBloque && socPack <= 25) demoBloque = true;
+            else if (demoBloque && socPack >= 30) demoBloque = false;
+            const pwrRoueG = demoBloque ? 0 : cmd.pwrRoueG, pwrRoueD = demoBloque ? 0 : cmd.pwrRoueD;
             afficherBarresRoues(pwrRoueG, pwrRoueD);
+            afficherPilote(demoBloque ? 'batterie-faible' : null);
             const chargeMecanique = parseInt(sliderSlope.value);
             const inertie = 0.04;
             const appliquerInertie = (act,cib) => { if (etatBMS!=='OK') return 0; if (Math.abs(act-cib)<inertie) return cib; return act<cib ? act+inertie : act-inertie; };
@@ -1415,6 +1482,11 @@
             else etatBMS='OK';
 
             afficherTelemetrie(vitesseActuelleRoueG, vitesseActuelleRoueD, distanceTotale, tensionPack, socPack, etatBMS, courantPack, consommationTotale, dt);
+            const pDemo = tensionPack * courantPack;
+            demoPuissanceMax = Math.max(demoPuissanceMax, pDemo); demoEnergie += pDemo * dt / 3600;
+            afficherPuissances({ puissance: pDemo, puissanceMax: demoPuissanceMax, energie: demoEnergie, courantMesure: true, batterie: tensionPack,
+                                 rapportG: pwrRoueG, rapportD: pwrRoueD, securiteBatterie: true, batterieBloquee: demoBloque,
+                                 socMoyen: socPack, seuilBlocage: 25, seuilDeblocage: 30 });
             mettreAJourPosition(vitesseActuelleRoueG, vitesseActuelleRoueD, dt);
         }, INTERVALLE_BOUCLE_MS);
 

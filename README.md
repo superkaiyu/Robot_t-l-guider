@@ -203,6 +203,29 @@ Ce qu'on doit voir :
 - Si le robot a encore un ancien firmware (sans WebSocket), l'IHM repasse automatiquement en HTTP (« HTTP (secours) »).
 - Robot non connecté : **mode démo** qui simule le robot.
 
+## Sécurité batterie faible
+
+Quand la charge de la batterie reste à **25 % ou moins pendant 10 s**, le robot **bloque ses moteurs** : ni la manette ni l'IHM ne peuvent plus le faire rouler. Il se débloque quand la charge remonte à **30 % ou plus pendant 10 s** (batterie rechargée ou changée).
+
+- La charge est calculée à partir de la tension (pack 3S : 3,0 V par cellule = 0 %, 4,2 V = 100 %) et **moyennée sur environ 3 s**, pour qu'un creux de tension au démarrage des moteurs ne bloque pas le robot. Sous forte charge, la tension baisse un peu : le blocage peut donc arriver légèrement avant 25 %, ce qui va dans le sens de la sécurité.
+- Les 5 % d'écart entre blocage et déblocage évitent que le robot se débloque tout seul quand la tension remonte au repos.
+- Pas de blocage sans batterie sur le pont diviseur (banc d'essai avec une alimentation de labo).
+- L'IHM affiche un bandeau, le badge « bloqué : batterie faible » et l'état dans l'onglet Batterie ; un repère rouge marque le seuil sur la jauge de charge. Le blocage et le déblocage sont notés dans le journal de la session.
+- Réglages dans `robot.ino` : `SECURITE_BATTERIE_ACTIVE`, `SEUIL_BLOCAGE_BATTERIE_PCT` (25), `SEUIL_DEBLOCAGE_BATTERIE_PCT` (30), `DUREE_CONFIRMATION_BATTERIE_MS` (10 s).
+
+## Puissances en temps réel
+
+Onglet **Vue d'ensemble**, section « Puissances en temps réel » :
+
+| Valeur | Calcul |
+|---|---|
+| Puissance électrique (W) | tension batterie × courant mesuré |
+| Moteur gauche / droit (% de PWM) | rapport cyclique réellement envoyé à chaque moteur (signe = sens), et tension moyenne au moteur ≈ tension batterie × rapport |
+| Pic de puissance (W) | plus grande puissance depuis l'allumage |
+| Énergie consommée (Wh) | somme de la puissance dans le temps |
+
+Avec des courbes sur les 10 dernières secondes. La puissance électrique demande un **capteur de courant** sur GPIO2 (par exemple ACS712 ou la sortie de mesure de courant d'un LMD18200) et `CAPTEUR_COURANT_BRANCHE = true` dans `robot.ino` ; sans capteur, l'IHM affiche « non mesurée » plutôt qu'un faux 0 W.
+
 ## Qui pilote ?
 
 Plusieurs sources peuvent être connectées en même temps. Le robot choisit, à chaque instant :
