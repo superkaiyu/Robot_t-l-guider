@@ -127,6 +127,7 @@
         .tuile .unite { font-size: 12px; color: var(--attenue); }
         .kpi-value.perime { color: var(--discret) !important; }
         .jauge { height: 4px; background: var(--surface-3); margin-top: 6px; position: relative; }
+        .jauge.sans-seuil::after { display: none; }
         .jauge::after { content: ''; position: absolute; left: var(--seuil, 25%); top: -3px; bottom: -3px; width: 2px; background: var(--rouge); }
         .securite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 14px; font-size: 13px; color: var(--attenue); }
         .securite b { color: var(--texte); }
@@ -433,7 +434,42 @@
                     <div class="chart-box"><canvas id="socChart"></canvas></div>
                     <div class="chart-box"><canvas id="currentChart"></canvas></div>
                 </div>
-                <div class="note-box">Tension mesurée sur le pack entier (une seule entrée) : un écart entre cellules ne se voit pas ici.</div>
+                <div class="section">
+                    <div class="section-titre"><h2>Autonomie</h2><small style="color:var(--attenue)">batterie utilisable de 100 % à 25 %</small></div>
+                    <div class="tuiles">
+                        <div class="tuile"><div class="libelle">Charge utilisable</div><div class="kpi-value" id="val-charge-utile">--</div><div class="unite">% (0 % = seuil de 25 %)</div><div class="jauge sans-seuil"><div id="jauge-utile"></div></div></div>
+                        <div class="tuile"><div class="libelle">Temps restant estimé</div><div class="kpi-value moyen" id="val-temps-restant">--</div><div class="unite" id="val-methode-restant">avant le seuil de 25 %</div></div>
+                        <div class="tuile"><div class="libelle">Temps sur batterie</div><div class="kpi-value moyen" id="val-temps-batterie">--</div><div class="unite">depuis l'allumage</div></div>
+                        <div class="tuile"><div class="libelle">Temps de roulage</div><div class="kpi-value moyen" id="val-temps-roulage">--</div><div class="unite">moteurs en marche</div></div>
+                        <div class="tuile"><div class="libelle">Courant moyen</div><div class="kpi-value moyen" id="val-courant-moyen">--</div><div class="unite" id="val-capacite">A (sur 1 min)</div></div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-titre"><h2>Depuis l'allumage</h2><small style="color:var(--attenue)" id="note-historique">un point toutes les 10 s, 1 h gardée par le robot</small></div>
+                    <div class="charts-container">
+                        <div class="chart-box"><canvas id="courbeCharge"></canvas></div>
+                        <div class="chart-box"><canvas id="courbeTension"></canvas></div>
+                        <div class="chart-box"><canvas id="courbeCourant"></canvas></div>
+                        <div class="chart-box"><canvas id="courbeRestant"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-titre"><h2>Carte BMS</h2><span class="badge" id="badge-bms">—</span></div>
+                    <div class="securite">
+                        <span>Chargeur : <b id="bms-chargeur">—</b></span>
+                        <span>Charge : <b id="bms-charge">—</b></span>
+                        <span>Surtension (> 12,75 V) : <b>coupée par la carte, sans le programme</b></span>
+                    </div>
+                    <div class="gps-actions">
+                        <button class="btn" id="btn-charge">Arrêter la charge</button>
+                        <button class="btn" id="btn-eteindre">Éteindre le robot</button>
+                        <span class="petit-texte" id="bms-note" style="margin:0"></span>
+                    </div>
+                </div>
+
+                <div class="note-box">Tension mesurée sur le pack entier (une seule entrée) : un écart entre cellules ne se voit pas ici. La charge en % est calculée à partir de la tension, corrigée par le courant quand il est mesuré (sous charge, la tension baisse sans que la batterie se vide d'autant).</div>
             </div>
 
             <!-- ---------- Système ---------- -->
@@ -1204,11 +1240,22 @@
                 if (data.gpsLat !== undefined) afficherGPS(data);
                 afficherLiaisons(data);
                 if (data.puissance !== undefined) afficherPuissances(data);
+                if (data.chargeUtile !== undefined) {
+                    afficherAutonomie(data);
+                    const up = Number(data.uptime);
+                    if (dernierUptimeHist !== null && up + 2 < dernierUptimeHist) { historique = []; historiqueCharge = false; } // robot redémarré
+                    dernierUptimeHist = up;
+                    if (!historiqueCharge) { historiqueCharge = true; chargerHistorique(); }
+                    else if (Number(data.batterie) >= 2)
+                        ajouterPointHistorique({ t: up, soc: Number(data.socMoyen), v: Number(data.batterie), i: data.courantMesure === false ? null : Number(data.courant),
+                                                 reste: Number(data.tempsRestant) >= 0 ? Number(data.tempsRestant) / 60 : null }, PAS_HISTORIQUE_ROBOT_S);
+                }
             } catch(e) { console.warn('Trame invalide:', data, e); }
         }
 
         function connecterEsp32(host) {
             esp32Host = host; esp32Url = `http://${host}`;
+            historique = []; historiqueCharge = false; dernierUptimeHist = null; dessinerHistorique();
             try { localStorage.setItem('ipRobot', host); } catch (e) {}
             derniereReponseOkMs = performance.now(); tentativeConnexionDepuisMs = performance.now();
             derniereCmdEnvoyee = null; wsEchecs = 0; transport = null;
@@ -1239,6 +1286,144 @@
         $('ip-esp32').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-connect-esp32').click(); });
 
         // ==================== AFFICHAGE TÉLÉMÉTRIE ====================
+        // ==================== AUTONOMIE : courbes depuis l'allumage ====================
+        // Courbe sur une longue durée (abscisse en minutes), avec une ligne de seuil facultative.
+        class CourbeLongue {
+            constructor(id, label, couleur, opts = {}) {
+                this.canvas = $(id); this.ctx = this.canvas.getContext('2d');
+                this.couleur = couleur; this.opts = opts; this.points = [];
+                const entete = document.createElement('div');
+                entete.className = 'chart-entete';
+                entete.innerHTML = `<span><i style="background:var(--${couleur})"></i>${label}</span><b></b>`;
+                this.canvas.before(entete);
+                this.elValeur = entete.querySelector('b');
+                new ResizeObserver(() => this.dessiner()).observe(this.canvas);
+            }
+            definir(points) { this.points = points; this.dessiner(); }
+            dessiner() {
+                const o = this.opts, pts = this.points.filter(p => p[1] !== null && isFinite(p[1]));
+                this.elValeur.textContent = pts.length ? Number(pts[pts.length - 1][1]).toFixed(o.decimales ?? 1) : '—';
+                const dpr = window.devicePixelRatio || 1, w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+                if (!w || !h) return;
+                if (this.canvas.width !== Math.round(w * dpr)) { this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); }
+                const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+                ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+                if (pts.length < 2) { ctx.fillStyle = coul('discret'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('en attente de mesures', w / 2, h / 2); return; }
+                const vals = pts.map(p => p[1]);
+                let min = o.min ?? Math.min(...vals), max = o.max ?? Math.max(...vals);
+                if (o.seuil !== undefined) { min = Math.min(min, o.seuil); max = Math.max(max, o.seuil); }
+                if (max - min < 1e-6) { max += 1; min -= o.min === undefined ? 1 : 0; }
+                const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 60);
+                const g = 40, d = 6, haut = 6, bas = 16;
+                const X = t => g + (w - g - d) * (t - t0) / (t1 - t0), Y = v => haut + (h - haut - bas) * (1 - (v - min) / (max - min));
+                ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+                for (let i = 0; i <= 3; i++) {
+                    const v = min + (max - min) * i / 3, py = Math.round(Y(v)) + 0.5;
+                    ctx.strokeStyle = coul('grille'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(g, py); ctx.lineTo(w - d, py); ctx.stroke();
+                    ctx.fillStyle = coul('discret'); ctx.fillText(v.toFixed((max - min) < 5 ? 1 : 0), g - 6, py);
+                }
+                ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+                for (let i = 0; i <= 3; i++) {
+                    ctx.textAlign = i === 0 ? 'left' : i === 3 ? 'right' : 'center';
+                    ctx.fillText(`${Math.round((t1 - t0) * i / 3 / 60)} min`, X(t0 + (t1 - t0) * i / 3), h - 3);
+                }
+                if (o.seuil !== undefined) {
+                    const py = Math.round(Y(o.seuil)) + 0.5;
+                    ctx.strokeStyle = coul('rouge'); ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(g, py); ctx.lineTo(w - d, py); ctx.stroke(); ctx.setLineDash([]);
+                }
+                ctx.beginPath(); let debut = true;
+                for (let k = 0; k < pts.length; k++) {
+                    const [t, v] = pts[k];
+                    if (k && t - pts[k - 1][0] > 60) debut = true; // trou dans l'enregistrement : pas de trait
+                    debut ? ctx.moveTo(X(t), Y(v)) : ctx.lineTo(X(t), Y(v)); debut = false;
+                }
+                ctx.strokeStyle = coul(this.couleur); ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
+            }
+        }
+        const courbeCharge = new CourbeLongue('courbeCharge', 'Charge (%)', 'vert', { min: 0, max: 100, seuil: 25, decimales: 0 });
+        const courbeTension = new CourbeLongue('courbeTension', 'Tension (V)', 'bleu', { decimales: 2 });
+        const courbeCourant = new CourbeLongue('courbeCourant', 'Courant (A)', 'orange', { min: 0, decimales: 2 });
+        const courbeRestant = new CourbeLongue('courbeRestant', 'Temps restant (min)', 'violet', { min: 0, decimales: 0 });
+        let historique = [], historiqueCharge = false, dernierUptimeHist = null;
+        const PAS_HISTORIQUE_ROBOT_S = 10, PAS_HISTORIQUE_DEMO_S = 2;
+        function dessinerHistorique() {
+            courbeCharge.definir(historique.map(p => [p.t, p.soc]));
+            courbeTension.definir(historique.map(p => [p.t, p.v]));
+            courbeCourant.definir(historique.map(p => [p.t, p.i]));
+            courbeRestant.definir(historique.filter(p => p.reste !== null && p.reste >= 0).map(p => [p.t, p.reste]));
+        }
+        function ajouterPointHistorique(p, pas) {
+            const dernier = historique[historique.length - 1];
+            if (dernier && p.t - dernier.t < pas) return;
+            historique.push(p); if (historique.length > 720) historique.shift();
+            dessinerHistorique();
+        }
+        // Au branchement : on récupère l'heure passée gardée par le robot
+        async function chargerHistorique() {
+            try {
+                const r = await fetch(`${esp32Url}/historique-batterie`, { cache: 'no-store' });
+                if (!r.ok) return;
+                const h = await r.json();
+                historique = h.points.map(([t, soc10, mv, ma, reste]) => ({ t, soc: soc10 / 10, v: mv / 1000, i: ma / 1000, reste: reste < 0 ? null : reste }));
+                dessinerHistorique();
+            } catch (e) { /* ancien programme sans historique : on remplit au fil de l'eau */ }
+        }
+        function formaterDureeLongue(s) {
+            if (s === null || s === undefined || s < 0) return '—';
+            s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+            return h ? `${h} h ${String(m).padStart(2, '0')}` : m ? `${m} min ${String(s % 60).padStart(2, '0')}` : `${s} s`;
+        }
+
+        // Autonomie, carte BMS (mêmes champs que la télémétrie du robot ; le mode démo les fabrique)
+        let chargeArreteeVue = false, bmsPresent = false;
+        function afficherAutonomie(d) {
+            if (d.chargeUtile === undefined) return;
+            const batterieOk = Number(d.batterie) >= 2;
+            $('val-charge-utile').textContent = batterieOk ? Math.round(d.chargeUtile) : '--';
+            const jauge = $('jauge-utile');
+            jauge.style.width = `${batterieOk ? Math.max(0, Math.min(100, d.chargeUtile)) : 0}%`;
+            jauge.style.background = d.chargeUtile > 40 ? 'var(--vert)' : d.chargeUtile > 10 ? 'var(--orange)' : 'var(--rouge)';
+            const reste = Number(d.tempsRestant);
+            $('val-temps-restant').textContent = !batterieOk ? '--' : reste === 0 ? 'seuil atteint' : reste > 0 ? `≈ ${formaterDureeLongue(reste)}` : 'calcul…';
+            $('val-methode-restant').textContent = d.methodeTempsRestant === 'courant' ? `avant 25 % (capacité ${d.capaciteAh} Ah ÷ courant moyen)`
+                : d.methodeTempsRestant === 'pente' ? 'avant 25 % (vitesse de baisse sur 5 min)'
+                : reste < 0 && batterieOk ? 'il faut quelques minutes de mesures, robot en marche' : 'avant le seuil de 25 %';
+            $('val-temps-batterie').textContent = formaterDureeLongue(d.tempsBatterie);
+            $('val-temps-roulage').textContent = formaterDureeLongue(d.tempsRoulage);
+            $('val-courant-moyen').textContent = d.courantMesure === false ? '—' : Number(d.courantMoyen).toFixed(2);
+            $('val-capacite').textContent = d.courantMesure === false ? 'pas de capteur de courant' : `A (sur 1 min) · batterie ${d.capaciteAh} Ah`;
+
+            bmsPresent = !!d.bms;
+            const badge = $('badge-bms');
+            badge.textContent = d.bms ? (d.extinctionDemandee ? 'extinction demandée' : 'branchée') : 'non branchée';
+            badge.className = 'badge ' + (d.bms ? (d.extinctionDemandee ? 'alerte' : 'ok') : '');
+            $('bms-chargeur').textContent = !d.bms ? '—' : d.chargeur ? `branché (${Number(d.tensionChargeur).toFixed(1)} V)` : 'non branché';
+            $('bms-charge').textContent = !d.bms ? '—' : d.chargeArretee ? 'arrêtée par le programme' : 'autorisée';
+            chargeArreteeVue = !!d.chargeArretee;
+            $('btn-charge').textContent = d.chargeArretee ? 'Autoriser la charge' : 'Arrêter la charge';
+            $('btn-charge').disabled = $('btn-eteindre').disabled = !d.bms;
+            $('bms-note').textContent = !d.bms ? 'Carte BMS absente : mettre BMS_CARTE à 1 dans robot.ino quand elle est branchée.'
+                : d.extinctionDemandee ? 'Le robot coupe son alimentation. S\u2019il reste allumé, il est aussi alimenté par l\u2019USB.'
+                : d.extinctionDans >= 0 ? `Extinction automatique dans ${d.extinctionDans} s.` : '';
+            if (d.extinctionDans >= 0 && !d.extinctionDemandee)
+                afficherBandeau(d.demarrageRefuse
+                    ? `Démarrage refusé : batterie à ${Math.round(d.socMoyen)} %, il faut au moins ${d.seuilDeblocage} %. Le robot s\u2019éteint dans ${d.extinctionDans} s : le recharger.`
+                    : `Batterie à ${Math.round(d.socMoyen)} % : moteurs bloqués, le robot s\u2019éteint dans ${d.extinctionDans} s pour protéger la batterie.`);
+        }
+        function envoyerCommandeBms(ws, url, options) {
+            if (!esp32Url) return;
+            if (transport === 'ws' && wsSocket?.readyState === WebSocket.OPEN) wsSocket.send(ws);
+            else fetch(`${esp32Url}${url}`, options).catch(() => {});
+        }
+        $('btn-eteindre').addEventListener('click', () => {
+            if (!bmsPresent || !confirm('Éteindre complètement le robot ? Il faudra appuyer sur START pour le rallumer.')) return;
+            envoyerCommandeBms('eteindre', '/eteindre', { method: 'POST' });
+        });
+        $('btn-charge').addEventListener('click', () => {
+            const arreter = !chargeArreteeVue;
+            envoyerCommandeBms(arreter ? 'chargestop' : 'chargeok', `/charge?stop=${arreter ? 1 : 0}`);
+        });
+
         // Puissances en temps réel + sécurité batterie faible (mêmes champs que la télémétrie du robot)
         let batterieBloqueeVue = false, dernierPushPuissanceMs = 0;
         function afficherPuissances(d) {
@@ -1454,7 +1639,7 @@
             return { pwrRoueG, pwrRoueD };
         }
 
-        let demoBloque = false, demoPuissanceMax = 0, demoEnergie = 0;
+        let demoBloque = false, demoPuissanceMax = 0, demoEnergie = 0, demoTemps = 0, demoRoulage = 0, demoCourantMoyen = 0;
         setInterval(() => {
             const cmd = boucleCommande();
             if (!cmd) return; // robot réel : la télémétrie arrive par le réseau
@@ -1492,6 +1677,15 @@
             afficherPuissances({ puissance: pDemo, puissanceMax: demoPuissanceMax, energie: demoEnergie, courantMesure: true, batterie: tensionPack,
                                  rapportG: pwrRoueG, rapportD: pwrRoueD, securiteBatterie: true, batterieBloquee: demoBloque,
                                  socMoyen: socPack, seuilBlocage: 25, seuilDeblocage: 30 });
+            // Autonomie en démo : batterie fictive de 2,2 Ah
+            demoTemps += dt; if (pwrRoueG || pwrRoueD) demoRoulage += dt;
+            demoCourantMoyen = demoCourantMoyen <= 0 ? courantPack : demoCourantMoyen + (courantPack - demoCourantMoyen) * Math.min(1, dt / 60);
+            const utileDemo = Math.max(0, (socPack - 25) / 75 * 100);
+            const resteDemo = socPack <= 25 ? 0 : 2.2 * (socPack - 25) / 100 / Math.max(demoCourantMoyen, 0.03) * 3600;
+            afficherAutonomie({ chargeUtile: utileDemo, tempsRestant: resteDemo, methodeTempsRestant: 'courant', capaciteAh: 2.2, tempsBatterie: demoTemps,
+                                tempsRoulage: demoRoulage, courantMoyen: demoCourantMoyen, courantMesure: true, batterie: tensionPack, bms: false,
+                                socMoyen: socPack, seuilDeblocage: 30, extinctionDans: -1 });
+            ajouterPointHistorique({ t: demoTemps, soc: socPack, v: tensionPack, i: courantPack, reste: resteDemo / 60 }, PAS_HISTORIQUE_DEMO_S);
             mettreAJourPosition(vitesseActuelleRoueG, vitesseActuelleRoueD, dt);
         }, INTERVALLE_BOUCLE_MS);
 

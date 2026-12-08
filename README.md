@@ -226,6 +226,16 @@ Onglet **Vue d'ensemble**, section « Puissances en temps réel » :
 
 Avec des courbes sur les 10 dernières secondes. La puissance électrique demande un **capteur de courant** sur GPIO2 (par exemple ACS712 ou la sortie de mesure de courant d'un LMD18200) et `CAPTEUR_COURANT_BRANCHE = true` dans `robot.ino` ; sans capteur, l'IHM affiche « non mesurée » plutôt qu'un faux 0 W.
 
+## Autonomie et carte BMS
+
+Onglet **Batterie** de l'IHM, la batterie étant utilisable de **100 % à 25 %** :
+
+- **Charge utilisable** (0 % = le seuil de 25 % est atteint), **temps restant estimé** avant ce seuil, **temps sur batterie** depuis l'allumage, **temps de roulage**, **courant moyen**.
+- Le temps restant vient de la capacité de la batterie divisée par le courant moyen quand le courant est mesuré, sinon de la vitesse de baisse de la charge sur les 5 dernières minutes.
+- **Courbes depuis l'allumage** : charge (avec la ligne des 25 %), tension, courant, temps restant. Le robot garde 1 h d'historique (un point toutes les 10 s, adresse `/historique-batterie`) : les courbes sont complètes même si l'IHM est ouverte en cours de route.
+
+La **carte BMS hybride** (`bms/`, schéma LTspice) ajoute une protection surtension matérielle (coupure de la charge à 12,75 V), la mesure du courant et la marche / arrêt commandée par l'ESP32 : à 25 %, le robot s'éteint complètement après 30 s, et il refuse de démarrer sous 30 %. Voir [bms/README.md](bms/README.md) pour le fonctionnement, les composants et le branchement ; dans `robot.ino`, `#define BMS_CARTE 1` quand la carte est branchée (réglage actuel : 0).
+
 ## Qui pilote ?
 
 Plusieurs sources peuvent être connectées en même temps. Le robot choisit, à chaque instant :
