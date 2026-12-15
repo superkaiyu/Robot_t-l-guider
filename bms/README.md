@@ -182,10 +182,16 @@ Le programme de l'ESP32 est représenté par des sources comportementales (bloc 
 - `voir.py` : affiche des tensions entre deux instants.
 - Fichiers de la v2 : `gen_asc.py`, `run2.py`, `run3.py`.
 
+**Le plus simple (Windows)** : double-cliquer sur `bms_simulation.bat`, à la racine du projet. Il lance la simulation (environ 1 minute), puis les vérifications, puis le contrôle du schéma.
+
+Dans VS Code, chaque script peut aussi être lancé avec le bouton ▷, quel que soit le dossier du terminal (configuration « Python : fichier ouvert »). Les arguments sont facultatifs.
+
+En ligne de commande, taper **une commande par ligne** (sous Windows : `py`, pas `python3`) :
+
 ```
-cd bms/verification
-python run_v3.py 300 1,40,235,275 240,268     # demande numpy ; environ 1 min
-python tests_v3.py
-python gen_asc_v3.py ../BMS_coupure_materielle_25pct.asc attendu_v3.json
-python verifier_asc.py ../BMS_coupure_materielle_25pct.asc attendu_v3.json
+cd bms\verification
+py run_v3.py
+py tests_v3.py
+py gen_asc_v3.py
+py verifier_asc.py
 ```

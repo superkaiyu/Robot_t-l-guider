@@ -6,3 +6,6 @@ tools/cartes_esp32.json
 __pycache__/
 # Base de données des sessions (tools/sessions.py), propre à chaque PC
 sessions/
+# Résultats de la simulation du BMS (bms/verification)
+bms/verification/v3.pkl
+bms/verification/attendu*.json

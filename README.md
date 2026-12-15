@@ -168,6 +168,12 @@ Branche les deux cartes sur un **hub USB** (ou deux ports) : le Robot par son po
 2. Le script demande « ? » à chaque carte, qui répond `ID=ROBOT` ou `ID=MANETTE`, puis compile et téléverse le bon programme sur le bon port. Il utilise l'`arduino-cli` intégré à l'Arduino IDE : mêmes cartes, mêmes bibliothèques, et la bonne carte pour chaque programme (ESP32-S3 N16R8 pour le Robot, XIAO pour la Manette).
 3. La toute première fois (cartes pas encore programmées), il te demande laquelle est laquelle, puis s'en souvient (`tools/cartes_esp32.json`).
 
+> **Lancer les scripts Python sous Windows.**
+> - Ouvrir le terminal **dans le dossier du projet** : dans VS Code, clic droit sur le dossier → « Open in Integrated Terminal ».
+> - Taper `py` (et non `python3`, inconnu sous Windows) : par exemple `py tools\generer_ihm_h.py`.
+> - Dans VS Code, le bouton ▷ doit utiliser la configuration **« Python : fichier ouvert »** (fichier `.vscode/launch.json` du projet). La configuration « Launch Chrome against localhost » ouvre `localhost:8080`, où rien ne tourne : d'où l'erreur `ERR_CONNECTION_REFUSED`.
+> - Pour voir l'IHM sans le robot : double-clic sur `ihm/ihm.html`, ou la configuration « IHM : ouvrir dans Chrome ».
+
 `lister_esp32.bat` affiche simplement quel COM est le Robot et lequel est la Manette. En ligne de commande : `python tools/televerser.py moniteur robot` ouvre le Moniteur Série d'une carte.
 
 **Méthode manuelle dans l'Arduino IDE** : ouvre `robot.ino` et `manette.ino` dans **deux fenêtres** de l'IDE. Dans chaque fenêtre, choisis la bonne carte (**ESP32S3 Dev Module** pour le Robot, **XIAO_ESP32S3** pour la Manette, réglages ci-dessus) et le port de la bonne carte (*Outils › Port*). Pour savoir quel COM est quelle carte, ouvre le Moniteur Série (115200 bauds), tape `?` puis Entrée : la carte répond `ID=ROBOT` ou `ID=MANETTE`. Tu peux aussi débrancher une carte et regarder quel port disparaît.
@@ -253,6 +259,8 @@ La **carte BMS v3** (`bms/BMS_coupure_materielle_25pct.asc`, schéma LTspice) fa
 Elle mesure aussi le courant (INA180A1). Voir [bms/README.md](bms/README.md) pour le fonctionnement, la simulation, les composants et le branchement.
 
 Dans `robot.ino`, mettre `#define BMS_CARTE 1` quand la carte est branchée (réglage actuel : 0).
+
+Pour rejouer la simulation de la carte : double-clic sur `bms_simulation.bat`.
 
 ## Qui pilote ?
 

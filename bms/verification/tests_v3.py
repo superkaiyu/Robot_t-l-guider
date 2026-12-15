@@ -1,4 +1,10 @@
-import sys, pickle; sys.path.insert(0,'.')
+"""Vérifications du BMS v3 (utilise le résultat de run_v3.py, qui est lancé tout seul s'il manque)."""
+import os, sys
+ICI = os.path.dirname(os.path.abspath(__file__))
+os.chdir(ICI); sys.path.insert(0, ICI)
+import pickle, subprocess
+if not os.path.exists('v3.pkl'):
+    subprocess.run([sys.executable, os.path.join(ICI, 'run_v3.py')], check=True)
 from sim import simulate, pulse
 from circuit_v3 import build, pwl, appuis
 out = pickle.load(open('v3.pkl','rb'))

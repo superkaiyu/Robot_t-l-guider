@@ -2,7 +2,10 @@
 Coupure MATÉRIELLE à 25 % (verrou moteurs + arrêt complet), redémarrage basse consommation par
 START (électronique seule), arrêt total matériel à 10 %, ralentissement logiciel au-dessus de 90 %.
 Connexions par étiquettes de net (FLAG) au bout d'un petit fil, comme gen_asc.py."""
-import json, sys
+import os, sys
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ICI)
+import json
 from gen_asc import PINS, STUB, sans_accents
 
 C = []
@@ -243,8 +246,12 @@ def comparer_avec_simulation():
     return not manque and not enplus
 
 if __name__ == '__main__':
-    generer(sys.argv[1])
-    json.dump({name: nets for (sym, name, x, y, value, spice, nets) in C}, open(sys.argv[2], 'w'), indent=0)
-    print(f'{len(C)} composants écrits dans {sys.argv[1]}')
+    # Sans argument : écrit ../BMS_coupure_materielle_25pct.asc et attendu_v3.json à côté de ce script
+    asc = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ICI, '..', 'BMS_coupure_materielle_25pct.asc')
+    att = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ICI, 'attendu_v3.json')
+    os.chdir(ICI)
+    generer(asc)
+    json.dump({name: nets for (sym, name, x, y, value, spice, nets) in C}, open(att, 'w'), indent=0)
+    print(f'{len(C)} composants écrits dans {os.path.normpath(asc)}')
     ok = comparer_avec_simulation()
     sys.exit(0 if ok else 1)

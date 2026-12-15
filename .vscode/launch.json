@@ -1,0 +1,21 @@
+{
+    // Bouton ▷ / F5 de VS Code. Choisir la configuration dans la liste "Exécuter et déboguer".
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python : fichier ouvert",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "cwd": "${fileDirname}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "IHM : ouvrir dans Chrome (mode démo)",
+            "type": "chrome",
+            "request": "launch",
+            "file": "${workspaceFolder}/ihm/ihm.html"
+        }
+    ]
+}
