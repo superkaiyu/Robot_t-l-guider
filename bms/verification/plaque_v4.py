@@ -23,7 +23,8 @@ def emp(nom, r='h'):
         'TO220': [(0, 0), (1, 0), (2, 0)],  # debout
         'TRIM': [(0, 0), (1, 0), (2, 0)],   # ajustable multitour 3296W
         'B2': [(0, 0), (0, 2)],             # bornier à vis 5,08 mm
-        'HDR5': [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)],
+        'HDR6': [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0)],
+        'SIP3': [(0, 0), (1, 0), (2, 0)],      # régulateur à découpage 3 broches (Vin, GND, Vout)
         'DIP8': [(0, 3), (0, 2), (0, 1), (0, 0), (3, 0), (3, 1), (3, 2), (3, 3)],  # broches 1..8, encoche en bas
     }[nom]
     if r in ('v', 'vr'):
@@ -72,7 +73,9 @@ c('R43', 'R', 'v', 25, 7, ['b10', 'vo'], '10k')
 c('Q10', 'TO92', 'v', 24, 5, ['gm', 'b10', '0'], 'BC547', 'C, B, E de haut en bas (face plate à droite)')
 c('Rgm', 'R', 'v', 23, 1, ['vsw', 'gm'], '100k')
 # ---- mesures et connecteur vers l'ESP32 (en bas)
-c('J5', 'HDR5', 'h', 10, 19, ['gp47', 'adc', 'ia', 'msen', '0'], 'ESP32', 'GPIO47, GPIO1, GPIO2, GPIO6, GND')
+c('J5', 'HDR6', 'h', 9, 19, ['v33', 'gp47', 'adc', 'ia', 'msen', '0'], 'ESP32', '3V3, GPIO47, GPIO1, GPIO2, GPIO6, GND')
+c('U3', 'SIP3', 'h', 14, 17, ['vsw', '0', 'v33'], 'TSR 1-2433', 'régulateur 12 V -> 3,3 V 1 A (ou Recom R-78E3.3-1.0) : Vin, GND, Vout, face marquée vers le bas')
+c('C3', 'E', 'h', 23, 19, ['v33', '0'], '22 µF', 'chimique sortie 3,3 V : + à gauche')
 c('R1', 'R', 'v', 9, 4, ['vsw', 'adc'], '30k', 'pont batterie (÷ 4) -> GPIO1')
 c('R2', 'R', 'v', 8, 13, ['adc', '0'], '10k')
 c('R47', 'R', 'v', 27, 9, ['vmot', 'msen'], '100k', 'moteurs alimentés ? -> GPIO6')
@@ -102,7 +105,7 @@ def router():
     global HAUTS
     HAUTS = set()
     for nom, v in P.items():
-        if v[0] in ('DIP8', 'TO220', 'B2', 'HDR5', 'TRIM', 'E', 'TO92'):
+        if v[0] in ('DIP8', 'TO220', 'B2', 'HDR6', 'TRIM', 'E', 'TO92', 'SIP3'):
             HAUTS |= corps(nom)
     pins = trous()
     occ = {p: n for p, (_, _, n) in pins.items() if n != 'nc'}
@@ -220,7 +223,7 @@ def corps(nom):
     pts = [(x + dx, y + dy) for dx, dy in emp(e, r)]
     xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
     x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
-    if e in ('TO92', 'TO220', 'TRIM'):
+    if e in ('TO92', 'TO220', 'TRIM', 'SIP3'):
         y2 += 1                           # le boîtier déborde d'une rangée
     if e == 'B2':
         x1 -= 1; x2 += 1
@@ -276,15 +279,15 @@ def dessiner(chemin, pins, pistes, straps):
                 o.append(f'<text x="{xs[0]-4}" y="{ys[0]-14}" font-size="16" font-weight="bold" fill="#d00">+</text>')
             else:
                 o.append(f'<ellipse cx="{mx}" cy="{my}" rx="{s*0.9}" ry="{s*0.45}" fill="#e3a43b" stroke="#7a5"/>')
-        elif e in ('TO92', 'TO220', 'TRIM'):
+        elif e in ('TO92', 'TO220', 'TRIM', 'SIP3'):
             x1, x2 = min(xs) - 12, max(xs) + 12
             h_ = 22 if e == 'TO92' else 26
-            fill = {'TO92': '#222', 'TO220': '#333', 'TRIM': '#1f5fbf'}[e]
+            fill = {'TO92': '#222', 'TO220': '#333', 'TRIM': '#1f5fbf', 'SIP3': '#555'}[e]
             o.append(f'<rect x="{x1}" y="{ys[0] - 10}" width="{x2 - x1}" height="{h_ + 10}" rx="4" fill="{fill}" opacity="0.88"/>')
             if e == 'TO220':
                 o.append(f'<rect x="{x1}" y="{ys[0] + 18}" width="{x2 - x1}" height="8" fill="#bbb"/>')
             for k, (px, py) in enumerate(zip(xs, ys)):
-                lettre = {'TO92': 'CBE' if nom.startswith('Q') else 'RAK', 'TO220': 'SDG', 'TRIM': '123'}[e][k]
+                lettre = {'TO92': 'CBE' if nom.startswith('Q') else 'RAK', 'TO220': 'SDG', 'TRIM': '123', 'SIP3': 'IGO'}[e][k]
                 o.append(f'<text x="{px - 4}" y="{py + 22}" font-size="10" fill="#fff">{lettre}</text>')
         elif e == 'DIP8':
             o.append(f'<rect x="{min(xs) - 10}" y="{min(ys) - 14}" width="{max(xs) - min(xs) + 20}" height="{max(ys) - min(ys) + 28}" rx="4" fill="#222" opacity="0.9"/>')
@@ -292,12 +295,12 @@ def dessiner(chemin, pins, pistes, straps):
             o.append(f'<path d="M {(min(xs)+max(xs))/2 - 8} {yb} a 8 8 0 0 {1 if yb > min(ys) else 0} 16 0" fill="#e9d8a6"/>')
             for k, (px, py) in enumerate(zip(xs, ys)):
                 o.append(f'<text x="{px + (-26 if px == min(xs) else 12)}" y="{py + 4}" font-size="11" fill="#000">{k+1}</text>')
-        elif e in ('B2', 'HDR5'):
+        elif e in ('B2', 'HDR6'):
             o.append(f'<rect x="{min(xs) - 14}" y="{min(ys) - 14}" width="{max(xs) - min(xs) + 28}" height="{max(ys) - min(ys) + 28}" rx="3" fill="#2e8b57" opacity="0.85"/>')
             for k, (px, py) in enumerate(zip(xs, ys)):
                 n = nets[k]
                 etiq = {'vb': '+BAT', 'bm': '-BAT', 'st': 'START', 'vsw': '+12V', 'vmot': '+12V', '0': 'GND',
-                        'gp47': 'IO47', 'adc': 'IO1', 'ia': 'IO2', 'msen': 'IO6'}.get(n, n)
+                        'gp47': 'IO47', 'adc': 'IO1', 'ia': 'IO2', 'msen': 'IO6', 'v33': '3V3'}.get(n, n)
                 if e == 'B2':
                     tx = px + (22 if x < L / 2 else -22 - 8 * len(etiq))
                     o.append(f'<text x="{tx}" y="{py + 5}" font-size="13" font-weight="bold" fill="#063">{etiq}</text>')
@@ -309,7 +312,7 @@ def dessiner(chemin, pins, pistes, straps):
         tx, ty = min(xs), min(ys) - 14
         if e in ('R', 'D', 'RS') and ys[0] != ys[1]:
             tx, ty = xs[0] + 12, (ys[0] + ys[1]) / 2 + 4
-        lab = nom if e in ('B2', 'HDR5') else f'{nom} {val}'
+        lab = nom if e in ('B2', 'HDR6') else f'{nom} {val}'
         o.append(f'<text x="{tx}" y="{ty}" font-size="12" font-weight="bold" fill="#000" stroke="#fff" stroke-width="3" paint-order="stroke">{lab}</text>')
     # straps (dessus, fil isolé)
     for net, a, b in straps:
@@ -326,6 +329,7 @@ def dessiner(chemin, pins, pistes, straps):
            ('Chimiques : + marqué en rouge. Diode : bague = cathode.', '#000', 13),
            ('LM358 sur support, encoche vers le bas du plan.', '#000', 13),
            ('IRF4905 debout, face métal (S D G) comme dessinée.', '#000', 13),
+           ('U3 : régulateur 12 V -> 3,3 V (Vin I, GND G, Vout O) -> 3V3 de l ESP32.', '#000', 13),
            ('4 trous de fixation M3 dans les coins (entretoises 10 mm).', '#000', 13)]
     for k, (t, col, fs) in enumerate(leg):
         o.append(f'<text x="{lx}" y="{ly + k * 26}" font-size="{fs}" fill="{col}">{t}</text>')
@@ -339,7 +343,7 @@ def dessiner(chemin, pins, pistes, straps):
 FIXES = {'J1', 'J2', 'J3', 'J4', 'J5', 'M1', 'M4', 'Rs'}
 ORIENT = {'R': ('h', 'v', 'hr', 'vr'), 'RS': ('v', 'vr', 'h', 'hr'), 'D': ('h', 'v', 'hr', 'vr'),
           'C': ('h', 'v'), 'E': ('h', 'v', 'hr', 'vr'), 'TO92': ('h', 'hr', 'v', 'vr'),
-          'TRIM': ('h', 'hr', 'v', 'vr'), 'DIP8': ('h', 'hr')}
+          'TRIM': ('h', 'hr', 'v', 'vr'), 'DIP8': ('h', 'hr'), 'SIP3': ('h', 'hr', 'v', 'vr')}
 COINS = {(0, 0), (L - 1, 0), (0, H - 1), (L - 1, H - 1)}
 
 def trous_rails():
@@ -410,13 +414,13 @@ def sauver():
 
 
 # ---------------------------------------------------------------- documents pour le montage
-NOM_NET = {'vb': '+BAT', 'bm': '-BAT (avant le shunt)', '0': 'GND (masse du robot)', 'vsw': '+12 V électronique',
+NOM_NET = {'v33': '+3,3 V (3V3 de l ESP32)', 'vb': '+BAT', 'bm': '-BAT (avant le shunt)', '0': 'GND (masse du robot)', 'vsw': '+12 V électronique',
            'vmot': '+12 V moteurs', 'g1': 'grille de M1', 'c2': 'collecteur de Q2', 'b2': 'base de Q2', 'h': 'maintien (h)',
            'st': 'START', 'hg': 'entre R16 et D6', 'gp47': 'GPIO47', 'ninv': 'entrée - de U1A', 'va': 'sortie U1A (courant)',
            'ia': 'GPIO2 (courant)', 'ref': 'référence 2,495 V', 's': 'entrée + de U1B (seuil)', 'rtm': 'entre Rt1 et RV1',
            'vo': 'sortie U1B (moteurs autorisés)', 'b10': 'base de Q10', 'c10': 'collecteur de Q10', 'gm': 'grille de M4',
            'adc': 'GPIO1 (tension)', 'msen': 'GPIO6 (moteurs alimentés)'}
-BROCHE = {'TO220': 'SDG', 'DIP8': '12345678', 'TRIM': '123', 'B2': '12', 'HDR5': '12345'}
+BROCHE = {'TO220': 'SDG', 'DIP8': '12345678', 'TRIM': '123', 'B2': '12', 'HDR6': '123456', 'SIP3': ['Vin', 'GND', 'Vout']}
 
 def nom_broche(nom, i):
     e = P[nom][0]
@@ -449,7 +453,8 @@ def nomenclature():
         elif e == 'E': cle = ('Condensateur chimique 25 V', val)
         else: cle = ({'RS': 'Résistance de puissance', 'D': 'Diode Schottky', 'TO92': 'Boîtier TO-92', 'TO220': 'MOSFET canal P TO-220',
                       'TRIM': 'Résistance ajustable multitour', 'DIP8': 'Double ampli-op DIP-8 (+ support 8 broches)',
-                      'B2': 'Bornier à vis 2 points, pas 5,08 mm', 'HDR5': 'Barrette mâle 5 broches, pas 2,54 mm'}[e], val)
+                      'B2': 'Bornier à vis 2 points, pas 5,08 mm', 'HDR6': 'Barrette mâle 6 broches, pas 2,54 mm',
+                      'SIP3': 'Régulateur à découpage 12 V -> 3,3 V, 1 A, 3 broches'}[e], val)
         groupes.setdefault(cle, []).append(nom)
     lignes = ['| Qté | Composant | Valeur | Repères |', '|---|---|---|---|']
     for (typ, val), noms in sorted(groupes.items(), key=lambda kv: (kv[0][0], kv[0][1])):

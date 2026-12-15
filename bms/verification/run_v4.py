@@ -12,7 +12,7 @@ p = dict(soc0=1.0, Qah=0.02, tx=0.1, pas_sortie=0.1, appuis=[1, 40, 285], charge
 print('Simulation de 300 s du BMS v4 (environ 1 minute de calcul)...', flush=True)
 t0 = time.time()
 out, p = simulate(p, 300, dt0=5e-3, build_fn=build,
-                  sonde=['vb', 'bm', 'vsw', 'vmot', 'b2', 's', 'ref', 'vo', 'va', 'ia', 'msen', 'vit', 'en', 'vfil', 'gp47'])
+                  sonde=['vb', 'bm', 'vsw', 'vout', 'vmot', 'b2', 's', 'ref', 'vo', 'va', 'ia', 'msen', 'vit', 'en', 'vfil', 'gp47'])
 print(f'durée calcul {time.time()-t0:.0f} s')
 pickle.dump(out, open('v4.pkl', 'wb'))
 prev = None

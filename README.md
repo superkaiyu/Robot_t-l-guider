@@ -248,7 +248,7 @@ Onglet **Batterie** de l'IHM, la batterie étant utilisable de **100 % à 25 %**
 - Le temps restant vient de la capacité de la batterie divisée par le courant moyen quand le courant est mesuré, sinon de la vitesse de baisse de la charge sur les 5 dernières minutes.
 - **Courbes depuis l'allumage** : charge (avec la ligne des 25 %), tension, courant, temps restant. Le robot garde 1 h d'historique (un point toutes les 10 s, adresse `/historique-batterie`) : les courbes sont complètes même si l'IHM est ouverte en cours de route.
 
-La **carte BMS simple** (`bms/`, 29 composants traversants sur une plaque à pastilles de 7 × 9 cm) :
+La **carte BMS simple** (`bms/`, 31 composants traversants sur une plaque à pastilles de 7 × 9 cm, avec le 3,3 V de l'ESP32 fabriqué sur la carte) :
 
 - **25 %** : les moteurs sont coupés net **par la carte** (LM358 + TL431). L'ESP32 éteint tout 3 s plus tard.
 - **START sous ~41 %** : redémarrage en **basse consommation**. ESP32, WiFi et IHM sont alimentés, mais pas les moteurs.

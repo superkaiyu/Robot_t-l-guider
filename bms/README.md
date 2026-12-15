@@ -1,12 +1,13 @@
 # Carte BMS simple (v4) : coupure des moteurs à 25 %, à souder sur une plaque à pastilles
 
-> **En cours de finition** : circuit simplifié à 29 composants, plan de soudure encore en optimisation (13 straps). Les temps du tableau de simulation viennent de la version précédente à 36 composants (même comportement).
+> **En cours de finition** : plan de soudure encore en optimisation. Les temps du tableau de simulation sont à reconfirmer sur cette version (simulation relancée).
 
 Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastilles :
 
-- **29 composants traversants**, rien en CMS ;
+- **31 composants traversants**, rien en CMS ;
+- **le 3,3 V de l'ESP32 est fabriqué sur la carte** (régulateur U3) ;
 - 4 borniers à vis ;
-- 1 barrette 5 broches vers l'ESP32 ;
+- 1 barrette 6 broches vers l'ESP32 (3V3, GND et 4 signaux) ;
 - 4 trous de fixation pour la poser sur le robot.
 
 | Fichier | Contenu |
@@ -40,6 +41,7 @@ Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastille
 | Référence | U2 (TL431), Rz | 2,495 V stables. |
 | Comparateur | U1B (autre moitié du LM358), Rt1 + RV1, Rb, Ri, Rh, Cs | Compare (tension + courant × 0,22 Ω) au seuil. Rh donne l'hystérésis : coupe à 25 %, ne réautorise qu'au-dessus de 41 %. Cs : anti-rebond. |
 | Interrupteur des moteurs | M4 (IRF4905), Q10, R43, Rgm | Sortie haute de U1B → Q10 conduit → M4 fermé → moteurs alimentés. |
+| **Alimentation 3,3 V de l'ESP32** | **U3** (TSR 1-2433 ou R-78E3.3-1.0), C3 | Régulateur à découpage 12 V → **3,3 V, 1 A** (3 broches, remplace un 7805, chauffe très peu). Entrée sur le +12 V électronique (`vsw`), sortie sur la broche **3V3** de J5 → broche **3V3** de l'ESP32. Éteint avec le robot. |
 
 Mesures vers l'ESP32 :
 - R1 / R2 : tension ÷ 4 → GPIO1 ;
@@ -81,11 +83,13 @@ Mesures vers l'ESP32 :
 |---|---|
 | J1 BAT | **+** et **-** de la carte de protection 3S (P+ / P-), en fil de 1 mm², avec le fusible et l'arrêt d'urgence en série sur le + |
 | J4 START | Bouton poussoir START (contact momentané) |
-| J2 ELEC | Entrée du convertisseur 5 V de l'ESP32 et du GPS |
+| J2 ELEC | +12 V électronique en réserve (autre module si besoin) : rien d'obligatoire, l'ESP32 est alimenté par J5 |
 | J3 MOT | VS des deux modules LMD18200 (et leur GND) |
-| J5 ESP32 | IO47 → GPIO47, IO1 → GPIO1, IO2 → GPIO2, IO6 → GPIO6, GND → GND |
+| J5 ESP32 | **3V3 → broche 3V3 de l'ESP32** (et du GPS), GND → GND, IO47 → GPIO47, IO1 → GPIO1, IO2 → GPIO2, IO6 → GPIO6 |
 
 > Toutes les masses du robot (ESP32, LMD18200, GPS) vont sur **GND** (J2, J3, J5), **jamais** directement sur le - de la batterie. Sinon le courant ne passe plus par le shunt et n'est plus mesuré.
+
+> **3,3 V** : on alimente l'ESP32 par sa broche **3V3** (pas par la broche 5V). Ne relie rien d'autre à cette broche. Le câble USB peut rester branché pour téléverser ; si tu préfères éviter que les deux alimentations se rencontrent, débranche le fil 3V3 de J5 pendant le téléversement. Vérifie l'ordre des broches du régulateur (Vin, GND, Vout) sur sa fiche technique avant de souder.
 
 Dans `robot/robot.ino` : `#define BMS_CARTE 1`. Le programme est déjà réglé : 4,26 A/V pour le courant, 0,22 Ω de compensation, extinction 3 s après la coupure et à 10 %.
 
@@ -106,7 +110,7 @@ Autour de 25 %, la tension d'une batterie Li-ion change très peu : environ 15 m
 
 ## Simuler
 
-**Dans LTspice** : ouvrir `BMS_simple_25pct.asc`, puis **Run**. Tracer `V(vb,bm)` (batterie), `V(vsw)`, `V(vmot)`, `V(vo)` (moteurs autorisés), `V(soc)` et `I(Rint)`.
+**Dans LTspice** : ouvrir `BMS_simple_25pct.asc`, puis **Run**. Tracer `V(vb,bm)` (batterie), `V(vsw)` (+12 V électronique), **`V(vout)` (3,3 V de l'ESP32)**, `V(vmot)` (moteurs), `V(vo)` (moteurs autorisés), `V(soc)` et `I(Rint)`. Le bloc 8 du schéma montre la sortie 3,3 V du régulateur.
 
 Tout est relié par des fils. Les noms en couleur servent aux courbes et aux sources comportementales : LM358 et modèle de l'ESP32.
 

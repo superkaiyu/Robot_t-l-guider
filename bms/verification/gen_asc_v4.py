@@ -29,9 +29,16 @@ B('Bstart', 'V=V(vb)*appui(time)', 'st')
 B('U1A', 'V=limit(-2000*V(ninv),0,limit(V(vsw)-1.4,0,30))', 'va')
 B('U1B', 'V=limit(V(vsw)-1.4,0,30)/(1+exp(limit(-4000*(V(s)-V(ref)),-60,60)))', 'voo')
 B('U2', 'I=tl431(V(ref),V(ref))', 'ref')
-B('Bhold', 'V=3.3*V(en)*(V(off)<0.5)', 'gp47')
-B('Ben', 'V=1/(1+exp(limit(-3*(V(vsw)-4.5),-40,40)))', 'en')
-B('Bbuck', 'I=ESP*(0.469+0.825*V(tx))*V(en)/limit(V(vsw),3,20)', 'vsw')
+B('Bhold', 'V=3.3*V(en)*(V(enb)>0.5)*(V(off)<0.5)', 'gp47')
+# module buck 12 V -> 3,3 V (rendement 85 %) : Bbuck = ce qu'il prend sur vsw, B33 + Rbo = sa sortie 3,3 V (vout)
+B('Bbuck', 'I=ESP*V(vout)*(0.125+0.22*V(tx))*limit(V(vout)/3.3,0,1)/0.85/limit(V(vsw),3,20)', 'vsw')
+B('B33', 'V=3.3/(1+exp(limit(-3*(V(vsw)-4.5),-40,40)))', 'v33i')
+DEF['Rbo'] = ('res', '0.05', None, {'1': 'v33i', '2': 'vout'})
+B('Besp', 'I=ESP*(0.125+0.22*V(tx))*limit(V(vout)/3.3,0,1)', 'vout')
+# l'ESP32 tourne quand son 3,3 V dépasse 3,0 V, et met ~0,2 s à démarrer (Rboot / Cboot) avant de lever GPIO47
+B('Ben', 'V=1/(1+exp(limit(-20*(V(vout)-3),-40,40)))', 'en')
+DEF['Rboot'] = ('res', '200k', None, {'1': 'en', '2': 'enb'})
+DEF['Cboot'] = ('cap', '1u', None, {'1': 'enb', '2': '0'})
 B('Bmot', 'I=MOT*(V(imot)+V(ikick))*limit(V(vmot)/11,0,1.3)*V(vit)', 'vmot')
 B('Bvest', 'V=4*V(adc)+V(ia)/0.235*{RCOMP}', 'vest')
 DEF['Rfil'] = ('res', '10k', None, {'1': 'vest', '2': 'vfil'})
@@ -99,6 +106,13 @@ m('R47', 'R0', '1', 3968, PL + 112)
 m('R48', 'R0', '1', 3968, PL + 240)
 # ---- modèle du programme de l'ESP32 + scénario
 m('Ben', 'R0', '+', 960, PL + 448)
+m('Rboot', 'R90', '2', 1040, PL + 432)
+m('Cboot', 'R0', '1', 1184, PL + 448)
+# ---- alimentation 3,3 V de l'ESP32 (module buck sur la carte)
+m('B33', 'R0', '+', 2240, PL + 736)
+m('Rbo', 'R90', '2', 2304, PL + 720)
+m('Cout', 'R0', '1', 2448, PL + 736)
+m('Besp', 'R0', '+', 2592, PL + 736)
 m('Bvest', 'R0', '+', 1312, PL + 448)
 m('Rfil', 'R90', '2', 1408, PL + 432)
 m('Cfil', 'R0', '1', 1584, PL + 448)
@@ -112,20 +126,21 @@ m('Vtx', 'R0', '+', 1504, PL + 736)
 ETIQ = {'vb': ('Rint', '1'), 'bm': ('Bemf', '-'), 'b2': ('R14', '1'), 'g1': ('M1', 'G'), 'vsw': ('Rt', '1'), 'vmot': ('M4', 'D'),
         'st': ('Bstart', '+'), 'gp47': ('Bhold', '+'), 'va': ('U1A', '+'), 'ia': ('Ria', '1'), 'vo': ('Coo', '1'),
         'adc': ('R2', '1'), 'msen': ('R48', '1'), 'soc': ('Bsoc', '+'), 'en': ('Ben', '+'), 'vit': ('Bvit', '+'),
-        'vfil': ('Cfil', '1'), 'run': ('Brun', '+'), 'off': ('Boff', '+'), 'imot': ('Vmot', '+'), 'ikick': ('Vkick', '+'), 'tx': ('Vtx', '+')}
+        'vfil': ('Cfil', '1'), 'vout': ('Cout', '1'), 'enb': ('Cboot', '1'), 'run': ('Brun', '+'), 'off': ('Boff', '+'), 'imot': ('Vmot', '+'), 'ikick': ('Vkick', '+'), 'tx': ('Vtx', '+')}
 
 TEXTES = [
     (96, -208, 4, ';BMS 3S SIMPLE (v4) : coupure MATERIELLE des moteurs a 25 %, redemarrage basse consommation, arret a 10 % par l ESP32'),
     (96, -144, 2, ';A souder sur une plaque a pastilles : LM358 (U1), TL431 (U2), 2 P-MOS IRF4905, 2 BC547, shunt 0,05 ohm. Charge et protection des cellules : carte de protection 3S du commerce.'),
     (96, -112, 2, ';Tout est relie par des FILS (croix sans point = pas de contact). Noms en couleur : courbes, et entrees lues par les sources B (LM358 : ninv, s, ref ; modele de l ESP32).'),
-    (96, -64, 2, ';Capacite ACCELEREE (Qah = 0,02 Ah) pour tout voir en 300 s. Courbes conseillees : V(vb,bm) V(vsw) V(vmot) V(vo) V(soc) I(Rint)'),
+    (96, -64, 2, ';Capacite ACCELEREE (Qah = 0,02 Ah) pour tout voir en 300 s. Courbes conseillees : V(vb,bm) V(vsw) V(vout) V(vmot) V(vo) V(soc) I(Rint)'),
     (760, 400, 3, ';1) MARCHE / MAINTIEN : START ou GPIO47 (Bhold) -> Q2 -> M1'),
     (96, 560, 3, ';2) COURANT : shunt Rs + U1A -> GPIO2'),
     (2340, 330, 3, ';3) COMPARATEUR U1B (25 % / 41 %) + TL431'),
     (3040, 400, 3, ';4) COMMANDE DE M4 (moteurs)'),
     (96, PL + 420, 3, ';5) BATTERIE 3S (modele) + chargeur'),
     (900, PL + 352, 3, ';6) MODELE DU PROGRAMME DE L ESP32 + SCENARIO'),
-    (1900, PL + 352, 3, ';7) CHARGES : buck + ESP32, pont -> GPIO1, moteurs, pont -> GPIO6'),
+    (1900, PL + 352, 3, ';7) CHARGES : module buck (entree 12 V), pont -> GPIO1, moteurs, pont -> GPIO6'),
+    (2100, PL + 640, 3, ';8) SORTIE 3,3 V DU MODULE BUCK -> broche 3V3 de l ESP32 (vout)'),
     (96, PL + 976, 3, ';SCENARIO (300 s)'),
     (96, PL + 1024, 2, ';1 s START : robot complet ; au-dessus de 90 % le programme ralentit (courant divise par 2).'),
     (96, PL + 1056, 2, ';~29 s : batterie a 25 % (tension + courant x 0,22 ohm) -> U1B bascule : moteurs coupes NET par M4. 3 s plus tard l ESP32 eteint tout (GPIO47).'),
@@ -144,7 +159,7 @@ DIRECTIVES = [
     '.model BC547 NPN(Is=1e-14 Bf=250 Br=5 Vaf=100 Cje=10p Cjc=5p Rb=10 Rc=1)',
     '.model PM1 PMOS(Level=1 Vto=-3 Kp=8 Lambda=0.01 Cgso=2n Cgdo=1n Is=1e-12)',
     '.model DSK D(Is=1e-8 N=1.05 Rs=0.5 Cjo=10p)',
-    '.ic V(b2)=0 V(vsw)=0 V(vmot)=0 V(g1)=12.5',
+    '.ic V(b2)=0 V(vsw)=0 V(vmot)=0 V(vout)=0 V(g1)=12.5',
     '.options gmin=1e-10 reltol=0.003',
     '.tran 0 300 0 5m',
 ]

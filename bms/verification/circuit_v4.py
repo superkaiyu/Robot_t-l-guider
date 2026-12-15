@@ -32,7 +32,7 @@ COMPOSANTS = {   # nom : (type, valeur, {broche: net})  -- utilisé aussi pour d
     # mesures pour l'ESP32
     'R47': ('R', 100e3, ('vmot', 'msen')), 'R48': ('R', 22e3, ('msen', '0')),
     'R1': ('R', 30e3, ('vsw', 'adc')), 'R2': ('R', 10e3, ('adc', '0')),
-    'Cin': ('C', 470e-6, ('vsw', '0')), 'Cmot': ('C', 220e-6, ('vmot', '0')),
+    'Cin': ('C', 470e-6, ('vsw', '0')), 'Cmot': ('C', 220e-6, ('vmot', '0')), 'Cout': ('C', 100e-6, ('vout', '0')),
     'M1': ('PM', 'PM1', ('vsw', 'g1', 'vb')), 'M4': ('PM', 'PM1', ('vmot', 'gm', 'vsw')),
     'Q2': ('NPN', 'BC547', ('g1', 'b2', '0')), 'Q10': ('NPN', 'BC547', ('gm', 'b10', '0')),
     'D6': ('D', '1N5819', ('hg', 'b2')),
@@ -72,8 +72,15 @@ def build(p):
     # charges
     imot, ikick = p['imot'], p['ikick']
     c.add('BI', c.n('vmot'), -1, lambda V, t: (imot(t) + ikick(t)) * min(max(V('vmot') / 11, 0), 1.3) * V('vit'), ['vmot', 'vit'])
-    c.add('BI', c.n('vsw'), -1, lambda V, t: (0.469 + 0.825 * p['tx']) * V('en') / min(max(V('vsw'), 3), 20), ['vsw', 'en'])
-    c.add('BV', c.n('en'), -1, lambda V, t: sig(3 * (V('vsw') - 4.5)), ['vsw'])
+    # convertisseur 12 V -> 3,3 V (module buck, rendement ~85 %) : sortie vout = 3V3 de l'ESP32
+    c.add('BV', c.n('v33i'), -1, lambda V, t: 3.3 * sig(3 * (V('vsw') - 4.5)), ['vsw'])
+    R('v33i', 'vout', 0.05)
+    c.add('BI', c.n('vout'), -1, lambda V, t: (0.125 + 0.22 * p['tx']) * min(max(V('vout') / 3.3, 0), 1), ['vout'])   # ESP32 + GPS
+    c.add('BI', c.n('vsw'), -1, lambda V, t: V('vout') * (0.125 + 0.22 * p['tx']) * min(max(V('vout') / 3.3, 0), 1) / 0.85
+          / min(max(V('vsw'), 3), 20), ['vsw', 'vout'])                                                            # ce que le buck prend sur vsw
+    # l'ESP32 tourne quand son 3,3 V dépasse 3,0 V ; il met ~0,2 s à démarrer avant de lever GPIO47
+    c.add('BV', c.n('en'), -1, lambda V, t: sig(20 * (V('vout') - 3.0)), ['vout'])
+    R('en', 'enb', 200e3); C('enb', '0', 1e-6)
     # modèle du programme : estimation (tension + courant x 0,22 ohm), ralentissement >= 90 %, GPIO47
     vc90, vc10 = ocv(0.90), ocv(0.10)
     p['vc90'], p['vc10'] = vc90, vc10
@@ -92,7 +99,7 @@ def build(p):
         prog['t10'] = prog['t10'] + h if V('vfil') < vc10 else 0.0
         if prog['tcut'] > 3 or prog['t10'] > 3: prog['off'] = True
     p['apres_pas'] = apres_pas
-    c.add('BV', c.n('gp47'), -1, lambda V, t: 0.0 if prog['off'] else 3.3 * V('en'), ['en'])
+    c.add('BV', c.n('gp47'), -1, lambda V, t: 0.0 if prog['off'] else 3.3 * V('en') * sig(20 * (V('enb') - 0.5)), ['en', 'enb'])
     for nd in ['g1', 'b2', 'hg', 'st', 'ninv', 'va', 'ref', 's', 'b10', 'c10', 'gm', 'msen', 'bm', 'gp47', 'voo']:
         C(nd, '0', 100e-12)
     C('g1', 'vb', 2e-9); C('gm', 'vsw', 2e-9)
