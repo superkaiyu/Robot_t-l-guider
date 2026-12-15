@@ -113,8 +113,8 @@ def build(p):
     C('okd', '0', 100e-6); R('okd', '0', 50e3)
     return c, st
 
-def simulate(p, tstop, dt0=5e-3, sonde=()):
-    c, st = build(p)
+def simulate(p, tstop, dt0=5e-3, sonde=(), build_fn=None):
+    c, st = (build_fn or build)(p)
     N = len(c.nodes)
     # branches des sources de tension
     nb = 0
@@ -244,6 +244,8 @@ def simulate(p, tstop, dt0=5e-3, sonde=()):
             xn += dx
             if np.max(np.abs(dx[:N])) < 1e-6:
                 ok = True; break
+        if ok and p.get('dvmax') and h > 1e-7 and np.max(np.abs(xn[:N] - xp[:N])) > p['dvmax']:
+            ok = False   # pas trop grand : une tension a trop bougé (contrôle d'erreur simple)
         if not ok:
             dt = h / 4
             if dt < 1e-10:

@@ -170,11 +170,13 @@ typedef DetecteurGps<HardwareSerial>::Broche BrocheGps;
 //   GPIO8  / GPIO9  : EN (L298N) ou PWM (LMD18200)      vitesse (PWM)
 #define TROIS_FILS_PAR_MOTEUR (DRIVER_MOTEUR != DRIVER_TB6612)
 
-// --- Carte BMS hybride (schéma bms/BMS_hybride_25pct.asc) ---
-// 1 = la carte BMS est branchée : l'ESP32 maintient lui-même son alimentation (GPIO47), peut
-//     arrêter la charge (GPIO40), voit si un chargeur est branché (GPIO7) et mesure le courant
-//     (shunt 10 mohm + INA180A2 sur GPIO2). Il éteint tout le robot quand la batterie atteint 25 %.
-// 0 = pas de carte BMS : seul le blocage des moteurs à 25 % reste actif.
+// --- Carte BMS v3 à coupure matérielle (schéma bms/BMS_coupure_materielle_25pct.asc) ---
+// 1 = la carte BMS est branchée. C'est ELLE qui coupe à 25 % (moteurs verrouillés + robot éteint)
+//     et à 10 % (arrêt total), sans attendre le programme. L'ESP32 maintient son alimentation
+//     (GPIO47), peut arrêter la charge (GPIO40), voit si un chargeur est branché (GPIO7), si les
+//     moteurs sont alimentés (GPIO6) et mesure le courant (shunt 10 mohm + INA180A1 sur GPIO2).
+//     Redémarré par START sous 25 %, il passe en BASSE CONSOMMATION (moteurs coupés par la carte).
+// 0 = pas de carte BMS : le blocage logiciel des moteurs à 25 % reste actif.
 #define BMS_CARTE 0
 #if BMS_CARTE && !defined(ARDUINO_XIAO_ESP32S3)
 #define BMS_ACTIF 1
@@ -185,6 +187,8 @@ const int PIN_BMS_MAINTIEN = 47;      // HIGH = garde l'alimentation (relié à 
 const int PIN_BMS_ARRET_CHARGE = 40;  // HIGH = la charge est arrêtée (relié à R24 / Q7)
 const int PIN_BMS_CHARGEUR = 7;       // pont 100k / 22k depuis l'entrée chargeur (R31 / R32)
 const float RAPPORT_DIVISEUR_CHARGEUR = (100.0 + 22.0) / 22.0;
+const int PIN_BMS_MOTEURS = 6;        // pont 100k / 22k depuis l'alimentation des moteurs (R47 / R48)
+const float RAPPORT_DIVISEUR_MOTEURS = (100.0 + 22.0) / 22.0;
 
 #if defined(ARDUINO_XIAO_ESP32S3)
 // ---------- Ancienne carte : Seeed XIAO ESP32S3 (carte "XIAO_ESP32S3") ----------
@@ -231,9 +235,9 @@ const int PIN_COURANT_ADC   = 2;  // capteur de courant (relié au GND s'il n'y 
 // ce sont les broches du port USB "UART" (Moniteur Série).
 const BrocheGps BROCHES_GPS[] = {
   { 14, "GPIO14" }, { 13, "GPIO13" }, { 12, "GPIO12" }, { 11, "GPIO11" }, { 10, "GPIO10" },
-  { 4, "GPIO4" }, { 5, "GPIO5" }, { 6, "GPIO6" },
+  { 4, "GPIO4" }, { 5, "GPIO5" },
 #if !BMS_ACTIF
-  { 7, "GPIO7" }  // GPIO7 sert à la carte BMS quand elle est branchée
+  { 6, "GPIO6" }, { 7, "GPIO7" }  // GPIO6 et GPIO7 servent à la carte BMS quand elle est branchée
 #endif
 };
 #endif
@@ -265,10 +269,11 @@ const float RAPPORT_DIVISEUR_BATTERIE = (30.0 + 10.0) / 10.0;
 const float TENSION_BATTERIE_ABSENTE = 2.0; // en dessous : pas de batterie branchée sur le pont
 // --- Mesure courant : capteur analogique. Sans capteur, la broche est reliée au GND -> 0 A.
 // Exemple ACS712-5A alimenté en 3V3 : offset ~1,65 V, ~0,185 V/A (à étalonner).
-// Avec la carte BMS : shunt 10 mohm x gain 50 (INA180A2) = 0,5 V par ampère, soit 2 A par volt.
+// Avec la carte BMS : shunt 10 mohm x gain 20 (INA180A1) = 0,2 V par ampère, soit 5 A par volt
+// (jusqu'à 16 A avant saturation : un moteur bloqué reste mesuré).
 const bool CAPTEUR_COURANT_BRANCHE = BMS_ACTIF; // sinon le courant est affiché "non mesuré"
 const float COURANT_OFFSET_V = 0.0;
-const float COURANT_AMPERES_PAR_VOLT = BMS_ACTIF ? 2.0 : 1.0;
+const float COURANT_AMPERES_PAR_VOLT = BMS_ACTIF ? 5.0 : 1.0;
 
 // --- GPS ---
 // On ne fait que LIRE la position : une seule broche de données suffit (TX du module).
@@ -320,9 +325,13 @@ const bool SECURITE_BATTERIE_ACTIVE = true;
 const float SEUIL_BLOCAGE_BATTERIE_PCT = 25.0;
 const float SEUIL_DEBLOCAGE_BATTERIE_PCT = 30.0;
 const unsigned long DUREE_CONFIRMATION_BATTERIE_MS = 10000;
-// Carte BMS : après le blocage des moteurs, le robot s'éteint complètement (plus de consommation).
-const unsigned long DELAI_EXTINCTION_MS = 30000;       // 30 s pour voir l'alerte dans l'IHM
-const unsigned long DELAI_EXTINCTION_REFUS_MS = 8000;  // démarrage refusé : batterie sous 30 %
+// Batterie presque pleine (90 % ou plus) : alerte dans l'IHM et vitesse limitée. Pack plein = 12,6 V,
+// au-dessus des 12 V nominaux des moteurs, et un freinage renvoie du courant dans une batterie déjà
+// pleine. La limite est levée sous 88 % (2 % d'écart pour ne pas clignoter autour de 90 %).
+const bool RALENTIR_CHARGE_PLEINE = true;
+const float SEUIL_CHARGE_PLEINE_PCT = 90.0;
+const float SORTIE_CHARGE_PLEINE_PCT = 88.0;
+const int VITESSE_MAX_CHARGE_PLEINE_PCT = 50;   // puissance maximale des moteurs pendant ce temps
 // Estimation de la charge et du temps restant
 const float CAPACITE_BATTERIE_AH = 2.2;     // capacité du pack (à lire sur l'étiquette)
 const float RESISTANCE_SERIE_OHM = 0.18;    // pack + shunt + MOSFET : compense la baisse de tension sous charge
@@ -381,7 +390,10 @@ float courantMoyen = 0;                      // moyenne sur environ 1 min (A)
 float tensionChargeur = 0;
 bool chargeurBranche = false, chargeArretee = false;
 bool demarrageRefuse = false, extinctionDemandee = false;
-long extinctionDansS = -1;                   // compte à rebours avant extinction (-1 : aucune)
+bool chargePleine = false;                   // true : batterie à 90 % ou plus -> vitesse limitée
+float tensionMoteurs = 0;
+bool moteursAlimentes = true;                // false : la carte BMS a coupé les moteurs (verrou 25 %)
+bool basseConsommation = false;              // redémarré par START sous 25 % : électronique seule
 double secondesSurBatterie = 0, secondesRoulage = 0;
 long tempsRestantS = -1;                     // -1 : pas encore calculable
 const char* methodeTempsRestant = "";
@@ -632,7 +644,7 @@ void mettreAJourPilotage() {
 
   if (arretUrgenceActif()) {
     source = PILOTE_ARRET_URGENCE;
-  } else if (batterieBloquee) {
+  } else if (batterieBloquee || basseConsommation) {
     source = PILOTE_BATTERIE_FAIBLE;  // aucune commande acceptée : moteurs à 0
   } else if (commandeActive(cmdManette)) {
     source = PILOTE_MANETTE; g = cmdManette.rg; d = cmdManette.rd;
@@ -648,6 +660,10 @@ void mettreAJourPilotage() {
     if (source == PILOTE_ARRET_URGENCE) noterEvenement("urgence", "Arrêt d'urgence");
     else if (source == PILOTE_MANETTE) noterEvenement("pilote", "Pilotage par la manette");
     else if (source == PILOTE_IHM) noterEvenement("pilote", "Pilotage depuis l'IHM");
+  }
+  if (chargePleine) { // batterie à 90 % ou plus : vitesse limitée
+    g = g * VITESSE_MAX_CHARGE_PLEINE_PCT / 100;
+    d = d * VITESSE_MAX_CHARGE_PLEINE_PCT / 100;
   }
   static unsigned long derniereRampeMs = 0;
   unsigned long dt = millis() - derniereRampeMs;
@@ -691,6 +707,7 @@ void rafraichirMesures(float deltaTSec) {
 #if BMS_ACTIF
   tensionChargeur = analogReadMilliVolts(PIN_BMS_CHARGEUR) / 1000.0 * RAPPORT_DIVISEUR_CHARGEUR;
   chargeurBranche = tensionChargeur > 9.0;
+  tensionMoteurs = analogReadMilliVolts(PIN_BMS_MOTEURS) / 1000.0 * RAPPORT_DIVISEUR_MOTEURS;
 #endif
 
   mesEtatBMS = "OK";
@@ -710,8 +727,54 @@ void rafraichirMesures(float deltaTSec) {
   energieWh += puissanceW * deltaTSec / 3600.0;
 
   surveillerBatterie(deltaTSec);
+  suivreChargePleine();
   suivreAutonomie(deltaTSec);
-  gererExtinctionBatterie();
+  suivreCarteBms();
+}
+
+// Batterie à 90 % ou plus : alerte + vitesse limitée (voir SEUIL_CHARGE_PLEINE_PCT)
+void suivreChargePleine() {
+  bool avant = chargePleine;
+  if (!RALENTIR_CHARGE_PLEINE || socFiltre < 0) chargePleine = false;
+  else if (socFiltre >= SEUIL_CHARGE_PLEINE_PCT) chargePleine = true;
+  else if (socFiltre < SORTIE_CHARGE_PLEINE_PCT) chargePleine = false;
+  if (chargePleine == avant) return;
+  String texte = chargePleine
+    ? "Batterie à " + String(socFiltre, 0) + " % (90 % ou plus) : vitesse limitée à " + String(VITESSE_MAX_CHARGE_PLEINE_PCT) + " %"
+    : "Batterie sous " + String(SORTIE_CHARGE_PLEINE_PCT, 0) + " % : vitesse normale";
+  Serial.println("[Batterie] " + texte);
+  noterEvenement("charge-pleine", texte);
+  mettreAJourPilotage();
+}
+
+// Carte BMS v3 : la coupure à 25 % et à 10 % est faite par la carte elle-même. Le programme
+// regarde seulement si elle a coupé les moteurs (verrou posé) : dans ce cas le robot a été
+// redémarré par START sous 25 % -> mode basse consommation (électronique seule).
+void suivreCarteBms() {
+#if BMS_ACTIF
+  static int confirmations = 0;
+  bool alimentes = tensionMoteurs > 6.0 || mesBatterie < TENSION_BATTERIE_ABSENTE;
+  if (alimentes == moteursAlimentes) { confirmations = 0; return; }
+  if (++confirmations < 3) return; // 3 mesures de suite (~0,5 s) : pas de fausse alerte
+  confirmations = 0;
+  moteursAlimentes = alimentes;
+  basseConsommation = !alimentes;
+  String texte;
+  if (basseConsommation) {
+    // Moins de consommation : processeur à 80 MHz (minimum avec le WiFi), émission WiFi réduite
+    setCpuFrequencyMhz(80);
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    texte = "Mode basse consommation : moteurs coupés par la carte BMS (batterie à " + String(socFiltre < 0 ? mesSoc : socFiltre, 0) + " %)";
+    declencherClignotement(10);
+  } else {
+    setCpuFrequencyMhz(240);
+    WiFi.setTxPower(PUISSANCE_WIFI);
+    texte = "Moteurs de nouveau alimentés (verrou levé par le chargeur)";
+  }
+  Serial.println("[BMS] " + texte);
+  noterEvenement(basseConsommation ? "basse-conso" : "moteurs-ok", texte);
+  mettreAJourPilotage();
+#endif
 }
 
 // Temps sur batterie, temps de roulage, temps restant et historique pour les courbes
@@ -775,17 +838,6 @@ void eteindreRobot(const String& raison) {
 #endif
 }
 
-// Batterie à 25 % : moteurs déjà bloqués, puis extinction complète après un délai
-void gererExtinctionBatterie() {
-  static unsigned long debutBlocageMs = 0;
-  if (!BMS_ACTIF || !batterieBloquee) { debutBlocageMs = 0; extinctionDansS = -1; return; }
-  if (debutBlocageMs == 0) debutBlocageMs = millis() | 1;
-  long reste = (long)(demarrageRefuse ? DELAI_EXTINCTION_REFUS_MS : DELAI_EXTINCTION_MS) - (long)(millis() - debutBlocageMs);
-  extinctionDansS = reste > 0 ? reste / 1000 : 0;
-  if (reste <= 0) eteindreRobot(demarrageRefuse ? "démarrage refusé, batterie sous " + String(SEUIL_DEBLOCAGE_BATTERIE_PCT, 0) + " %"
-                                                : "batterie à " + String(SEUIL_BLOCAGE_BATTERIE_PCT, 0) + " %");
-}
-
 // Sécurité batterie faible (voir SEUIL_BLOCAGE_BATTERIE_PCT)
 void surveillerBatterie(float deltaTSec) {
   if (mesBatterie < TENSION_BATTERIE_ABSENTE) { // pas de batterie sur le pont diviseur : banc d'essai
@@ -800,11 +852,12 @@ void surveillerBatterie(float deltaTSec) {
   bool premiereMesure = socFiltre < 0;
   socFiltre = premiereMesure ? mesSoc : socFiltre + (mesSoc - socFiltre) * k;
   if (!SECURITE_BATTERIE_ACTIVE) { batterieBloquee = false; return; }
-  // Au démarrage, une batterie déjà sous 30 % est refusée tout de suite (pas d'attente de 10 s)
+  // Au démarrage, une batterie déjà sous 30 % bloque les moteurs tout de suite (pas d'attente de 10 s).
+  // Avec la carte BMS v3 c'est une sécurité en plus : la carte, elle, coupe les moteurs sous 25 %.
   if (premiereMesure && socFiltre < SEUIL_DEBLOCAGE_BATTERIE_PCT) {
     batterieBloquee = true;
     demarrageRefuse = true;
-    String texte = "Démarrage refusé : batterie à " + String(socFiltre, 0) + " % (il faut " + String(SEUIL_DEBLOCAGE_BATTERIE_PCT, 0) + " %)";
+    String texte = "Moteurs bloqués dès le démarrage : batterie à " + String(socFiltre, 0) + " % (il faut " + String(SEUIL_DEBLOCAGE_BATTERIE_PCT, 0) + " %)";
     Serial.println("[Batterie] " + texte);
     noterEvenement("blocage", texte);
     mettreAJourPilotage();
@@ -1198,7 +1251,12 @@ void construireTelemetrie(String& t) {
   jsonChamp(t, "tensionChargeur", tensionChargeur);
   jsonChampBool(t, "chargeArretee", chargeArretee);
   jsonChampBool(t, "demarrageRefuse", demarrageRefuse);
-  jsonChampInt(t, "extinctionDans", extinctionDansS);
+  jsonChampBool(t, "moteursAlimentes", moteursAlimentes);
+  jsonChamp(t, "tensionMoteurs", tensionMoteurs);
+  jsonChampBool(t, "basseConso", basseConsommation);
+  jsonChampBool(t, "chargePleine", chargePleine);
+  jsonChampInt(t, "seuilChargePleine", (long)SEUIL_CHARGE_PLEINE_PCT);
+  jsonChampInt(t, "vitesseMaxPct", chargePleine ? VITESSE_MAX_CHARGE_PLEINE_PCT : 100);
   jsonChampBool(t, "extinctionDemandee", extinctionDemandee);
   jsonChampInt(t, "pwrRoueG", dernierPwrRoueG);
   jsonChampInt(t, "pwrRoueD", dernierPwrRoueD);

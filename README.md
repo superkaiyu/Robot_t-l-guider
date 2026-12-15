@@ -213,6 +213,14 @@ Quand la charge de la batterie reste à **25 % ou moins pendant 10 s**, le robot
 - L'IHM affiche un bandeau, le badge « bloqué : batterie faible » et l'état dans l'onglet Batterie ; un repère rouge marque le seuil sur la jauge de charge. Le blocage et le déblocage sont notés dans le journal de la session.
 - Réglages dans `robot.ino` : `SECURITE_BATTERIE_ACTIVE`, `SEUIL_BLOCAGE_BATTERIE_PCT` (25), `SEUIL_DEBLOCAGE_BATTERIE_PCT` (30), `DUREE_CONFIRMATION_BATTERIE_MS` (10 s).
 
+### Batterie presque pleine (90 % ou plus)
+
+À **90 % ou plus**, le robot affiche une alerte (bandeau, onglet Batterie : « Charge ≥ 90 % ») et **limite la puissance des moteurs à 50 %**.
+
+- Raison : un pack plein fait 12,6 V, plus que les 12 V nominaux des moteurs, et un freinage renverrait du courant dans une batterie déjà pleine.
+- La limite est levée sous **88 %**.
+- Réglages : `RALENTIR_CHARGE_PLEINE`, `SEUIL_CHARGE_PLEINE_PCT`, `VITESSE_MAX_CHARGE_PLEINE_PCT`.
+
 ## Puissances en temps réel
 
 Onglet **Vue d'ensemble**, section « Puissances en temps réel » :
@@ -234,7 +242,17 @@ Onglet **Batterie** de l'IHM, la batterie étant utilisable de **100 % à 25 %**
 - Le temps restant vient de la capacité de la batterie divisée par le courant moyen quand le courant est mesuré, sinon de la vitesse de baisse de la charge sur les 5 dernières minutes.
 - **Courbes depuis l'allumage** : charge (avec la ligne des 25 %), tension, courant, temps restant. Le robot garde 1 h d'historique (un point toutes les 10 s, adresse `/historique-batterie`) : les courbes sont complètes même si l'IHM est ouverte en cours de route.
 
-La **carte BMS hybride** (`bms/`, schéma LTspice) ajoute une protection surtension matérielle (coupure de la charge à 12,75 V), la mesure du courant et la marche / arrêt commandée par l'ESP32 : à 25 %, le robot s'éteint complètement après 30 s, et il refuse de démarrer sous 30 %. Voir [bms/README.md](bms/README.md) pour le fonctionnement, les composants et le branchement ; dans `robot.ino`, `#define BMS_CARTE 1` quand la carte est branchée (réglage actuel : 0).
+La **carte BMS v3** (`bms/BMS_coupure_materielle_25pct.asc`, schéma LTspice) fait les coupures **elle-même, sans le programme** :
+
+- **25 %** : moteurs coupés net et verrouillés, robot éteint.
+- **START sous 25 %** : redémarrage en **basse consommation**. ESP32, WiFi et IHM sont alimentés, mais pas les moteurs.
+- **10 %** : arrêt total.
+- **Chargeur branché** : verrou des moteurs levé.
+- **Surtension** : la charge est coupée à 12,75 V.
+
+Elle mesure aussi le courant (INA180A1). Voir [bms/README.md](bms/README.md) pour le fonctionnement, la simulation, les composants et le branchement.
+
+Dans `robot.ino`, mettre `#define BMS_CARTE 1` quand la carte est branchée (réglage actuel : 0).
 
 ## Qui pilote ?
 

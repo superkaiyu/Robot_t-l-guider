@@ -415,7 +415,7 @@
             <div id="tab-bms" class="tab-pane">
                 <div class="section-titre"><h2>Batterie (3S) <span class="badge-etat-bms ok" id="badge-etat-bms">OK</span></h2></div>
                 <div class="bms-alerte" id="bms-alerte"><strong id="bms-alerte-texte">Protection déclenchée</strong></div>
-                <div class="securite"><span>Sécurité batterie faible : <b id="securite-etat">—</b></span><span id="securite-detail">blocage des moteurs à 25 % ou moins, déblocage à 30 %</span></div>
+                <div class="securite"><span>Sécurité batterie faible : <b id="securite-etat">—</b></span><span id="securite-detail">blocage des moteurs à 25 % ou moins, déblocage à 30 %</span><span>Charge ≥ 90 % : <b id="pleine-etat">—</b></span></div>
                 <div class="batterie-haut">
                     <svg class="anneau" viewBox="0 0 120 120" aria-label="Charge">
                         <circle class="fond-anneau" cx="60" cy="60" r="50"/>
@@ -460,7 +460,10 @@
                     <div class="securite">
                         <span>Chargeur : <b id="bms-chargeur">—</b></span>
                         <span>Charge : <b id="bms-charge">—</b></span>
+                        <span>Moteurs : <b id="bms-moteurs">—</b></span>
                         <span>Surtension (> 12,75 V) : <b>coupée par la carte, sans le programme</b></span>
+                        <span>25 % : <b>moteurs verrouillés + robot éteint par la carte</b></span>
+                        <span>10 % : <b>arrêt total par la carte</b></span>
                     </div>
                     <div class="gps-actions">
                         <button class="btn" id="btn-charge">Arrêter la charge</button>
@@ -1395,8 +1398,10 @@
 
             bmsPresent = !!d.bms;
             const badge = $('badge-bms');
-            badge.textContent = d.bms ? (d.extinctionDemandee ? 'extinction demandée' : 'branchée') : 'non branchée';
-            badge.className = 'badge ' + (d.bms ? (d.extinctionDemandee ? 'alerte' : 'ok') : '');
+            badge.textContent = d.bms ? (d.extinctionDemandee ? 'extinction demandée' : d.basseConso ? 'basse consommation' : 'branchée') : 'non branchée';
+            badge.className = 'badge ' + (d.bms ? (d.extinctionDemandee || d.basseConso ? 'alerte' : 'ok') : '');
+            $('bms-moteurs').textContent = !d.bms ? '—' : d.moteursAlimentes ? `alimentés (${Number(d.tensionMoteurs).toFixed(1)} V)` : 'COUPÉS par la carte (verrou 25 %)';
+            $('bms-moteurs').style.color = d.bms && !d.moteursAlimentes ? 'var(--rouge)' : '';
             $('bms-chargeur').textContent = !d.bms ? '—' : d.chargeur ? `branché (${Number(d.tensionChargeur).toFixed(1)} V)` : 'non branché';
             $('bms-charge').textContent = !d.bms ? '—' : d.chargeArretee ? 'arrêtée par le programme' : 'autorisée';
             chargeArreteeVue = !!d.chargeArretee;
@@ -1404,12 +1409,13 @@
             $('btn-charge').disabled = $('btn-eteindre').disabled = !d.bms;
             $('bms-note').textContent = !d.bms ? 'Carte BMS absente : mettre BMS_CARTE à 1 dans robot.ino quand elle est branchée.'
                 : d.extinctionDemandee ? 'Le robot coupe son alimentation. S\u2019il reste allumé, il est aussi alimenté par l\u2019USB.'
-                : d.extinctionDans >= 0 ? `Extinction automatique dans ${d.extinctionDans} s.` : '';
-            if (d.extinctionDans >= 0 && !d.extinctionDemandee)
-                afficherBandeau(d.demarrageRefuse
-                    ? `Démarrage refusé : batterie à ${Math.round(d.socMoyen)} %, il faut au moins ${d.seuilDeblocage} %. Le robot s\u2019éteint dans ${d.extinctionDans} s : le recharger.`
-                    : `Batterie à ${Math.round(d.socMoyen)} % : moteurs bloqués, le robot s\u2019éteint dans ${d.extinctionDans} s pour protéger la batterie.`);
+                : d.basseConso ? 'Basse consommation : seuls l\u2019ESP32, le WiFi et l\u2019IHM sont alimentés. Brancher le chargeur lève le verrou des moteurs.' : '';
+            if (d.bms && d.basseConso && !basseConsoVue)
+                afficherBandeau(`Mode basse consommation : batterie à ${Math.round(d.socMoyen)} %, la carte BMS a coupé les moteurs. L\u2019IHM reste disponible ; sous 10 % la carte éteindra tout. Brancher le chargeur pour lever le verrou.`);
+            if (!d.basseConso && basseConsoVue) $('bandeau-alerte').classList.remove('visible');
+            basseConsoVue = !!(d.bms && d.basseConso);
         }
+        let basseConsoVue = false;
         function envoyerCommandeBms(ws, url, options) {
             if (!esp32Url) return;
             if (transport === 'ws' && wsSocket?.readyState === WebSocket.OPEN) wsSocket.send(ws);
@@ -1425,7 +1431,7 @@
         });
 
         // Puissances en temps réel + sécurité batterie faible (mêmes champs que la télémétrie du robot)
-        let batterieBloqueeVue = false, dernierPushPuissanceMs = 0;
+        let batterieBloqueeVue = false, chargePleineVue = false, dernierPushPuissanceMs = 0;
         function afficherPuissances(d) {
             const tensionOk = Number(d.batterie) >= 2;
             const courantOk = d.courantMesure !== false;
@@ -1450,6 +1456,15 @@
                     afficherBandeau(`Batterie à ${Math.round(d.socMoyen)} % : le robot est bloqué par sécurité (seuil ${d.seuilBlocage} %). Il repartira quand la batterie sera remontée à ${d.seuilDeblocage} % (recharge ou changement).`);
                 if (!d.batterieBloquee && batterieBloqueeVue) $('bandeau-alerte').classList.remove('visible');
                 batterieBloqueeVue = !!d.batterieBloquee;
+            }
+            if (d.chargePleine !== undefined) {
+                const pleine = $('pleine-etat');
+                pleine.textContent = !tensionOk ? '—' : d.chargePleine ? `OUI : vitesse limitée à ${d.vitesseMaxPct} %` : 'non (vitesse normale)';
+                pleine.style.color = d.chargePleine ? 'var(--orange)' : '';
+                if (d.chargePleine && !chargePleineVue)
+                    afficherBandeau(`Batterie à ${Math.round(d.socMoyen)} % (${d.seuilChargePleine} % ou plus) : vitesse limitée à ${d.vitesseMaxPct} % tant que la charge reste au-dessus de 88 %.`);
+                if (!d.chargePleine && chargePleineVue && !d.batterieBloquee) $('bandeau-alerte').classList.remove('visible');
+                chargePleineVue = !!d.chargePleine;
             }
 
             const maintenant = performance.now();
@@ -1639,7 +1654,7 @@
             return { pwrRoueG, pwrRoueD };
         }
 
-        let demoBloque = false, demoPuissanceMax = 0, demoEnergie = 0, demoTemps = 0, demoRoulage = 0, demoCourantMoyen = 0;
+        let demoBloque = false, demoPleine = false, demoPuissanceMax = 0, demoEnergie = 0, demoTemps = 0, demoRoulage = 0, demoCourantMoyen = 0;
         setInterval(() => {
             const cmd = boucleCommande();
             if (!cmd) return; // robot réel : la télémétrie arrive par le réseau
@@ -1648,7 +1663,10 @@
             // Même sécurité que le robot : bloqué à 25 % ou moins, débloqué à 30 %
             if (!demoBloque && socPack <= 25) demoBloque = true;
             else if (demoBloque && socPack >= 30) demoBloque = false;
-            const pwrRoueG = demoBloque ? 0 : cmd.pwrRoueG, pwrRoueD = demoBloque ? 0 : cmd.pwrRoueD;
+            if (!demoPleine && socPack >= 90) demoPleine = true;
+            else if (demoPleine && socPack < 88) demoPleine = false;
+            const limite = demoBloque ? 0 : demoPleine ? 0.5 : 1; // >= 90 % : vitesse limitée à 50 %, comme le robot
+            const pwrRoueG = Math.trunc(cmd.pwrRoueG * limite), pwrRoueD = Math.trunc(cmd.pwrRoueD * limite);
             afficherBarresRoues(pwrRoueG, pwrRoueD);
             afficherPilote(demoBloque ? 'batterie-faible' : null);
             const chargeMecanique = parseInt(sliderSlope.value);
@@ -1676,7 +1694,8 @@
             demoPuissanceMax = Math.max(demoPuissanceMax, pDemo); demoEnergie += pDemo * dt / 3600;
             afficherPuissances({ puissance: pDemo, puissanceMax: demoPuissanceMax, energie: demoEnergie, courantMesure: true, batterie: tensionPack,
                                  rapportG: pwrRoueG, rapportD: pwrRoueD, securiteBatterie: true, batterieBloquee: demoBloque,
-                                 socMoyen: socPack, seuilBlocage: 25, seuilDeblocage: 30 });
+                                 socMoyen: socPack, seuilBlocage: 25, seuilDeblocage: 30,
+                                 chargePleine: demoPleine, seuilChargePleine: 90, vitesseMaxPct: demoPleine ? 50 : 100 });
             // Autonomie en démo : batterie fictive de 2,2 Ah
             demoTemps += dt; if (pwrRoueG || pwrRoueD) demoRoulage += dt;
             demoCourantMoyen = demoCourantMoyen <= 0 ? courantPack : demoCourantMoyen + (courantPack - demoCourantMoyen) * Math.min(1, dt / 60);
@@ -1684,7 +1703,7 @@
             const resteDemo = socPack <= 25 ? 0 : 2.2 * (socPack - 25) / 100 / Math.max(demoCourantMoyen, 0.03) * 3600;
             afficherAutonomie({ chargeUtile: utileDemo, tempsRestant: resteDemo, methodeTempsRestant: 'courant', capaciteAh: 2.2, tempsBatterie: demoTemps,
                                 tempsRoulage: demoRoulage, courantMoyen: demoCourantMoyen, courantMesure: true, batterie: tensionPack, bms: false,
-                                socMoyen: socPack, seuilDeblocage: 30, extinctionDans: -1 });
+                                socMoyen: socPack, seuilDeblocage: 30 });
             ajouterPointHistorique({ t: demoTemps, soc: socPack, v: tensionPack, i: courantPack, reste: resteDemo / 60 }, PAS_HISTORIQUE_DEMO_S);
             mettreAJourPosition(vitesseActuelleRoueG, vitesseActuelleRoueD, dt);
         }, INTERVALLE_BOUCLE_MS);
