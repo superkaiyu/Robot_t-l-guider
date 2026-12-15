@@ -252,6 +252,8 @@ def simulate(p, tstop, dt0=5e-3, sonde=(), build_fn=None):
                 raise RuntimeError(f'pas de convergence à t={t}')
             continue
         # état : charge de la batterie
+        if p.get('apres_pas'):
+            p['apres_pas'](lambda n: xn[idx[n]], tn, h)   # état du programme de l'ESP32 (modèle)
         irint = (xn[idx['vb']] - xn[idx['bi']]) / 0.15
         st['soc'] = min(max(st['soc'] + irint * h / (p['Qah'] * 3600), 0), 1.1)
         xp = xn; t = tn

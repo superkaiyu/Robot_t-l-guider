@@ -79,7 +79,7 @@ class Schema:
     def rail(self, net, *pts):
         self.imposes.append((net, list(pts)))
 
-    def orienter_symetriques(self, tours=3):
+    def orienter_symetriques(self, tours=3, fixes=()):
         """Résistances / condensateurs : chaque broche prend le net dont les autres broches sont le plus près."""
         for _ in range(tours):
             pos = {}
@@ -93,7 +93,7 @@ class Schema:
                 pos.setdefault(net, []).append(('vp', pt))
             for nom in self.place_:
                 sym, val, spice, nets = self.def_[nom]
-                if sym not in SYMETRIQUE: continue
+                if sym not in SYMETRIQUE or nom in fixes: continue
                 bp = self.broches(nom)
                 (b1, (p1, _)), (b2, (p2, _)) = bp.items()
                 n1, n2 = nets[b1], nets[b2]

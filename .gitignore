@@ -10,3 +10,4 @@ sessions/
 bms/verification/v3.pkl
 bms/verification/attendu*.json
 bms/verification/schema_etiquettes.asc
+bms/verification/v4.pkl

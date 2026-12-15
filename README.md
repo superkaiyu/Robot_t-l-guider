@@ -248,15 +248,16 @@ Onglet **Batterie** de l'IHM, la batterie étant utilisable de **100 % à 25 %**
 - Le temps restant vient de la capacité de la batterie divisée par le courant moyen quand le courant est mesuré, sinon de la vitesse de baisse de la charge sur les 5 dernières minutes.
 - **Courbes depuis l'allumage** : charge (avec la ligne des 25 %), tension, courant, temps restant. Le robot garde 1 h d'historique (un point toutes les 10 s, adresse `/historique-batterie`) : les courbes sont complètes même si l'IHM est ouverte en cours de route.
 
-La **carte BMS v3** (`bms/BMS_coupure_materielle_25pct.asc`, schéma LTspice) fait les coupures **elle-même, sans le programme** :
+La **carte BMS simple** (`bms/`, 29 composants traversants sur une plaque à pastilles de 7 × 9 cm) :
 
-- **25 %** : moteurs coupés net et verrouillés, robot éteint.
-- **START sous 25 %** : redémarrage en **basse consommation**. ESP32, WiFi et IHM sont alimentés, mais pas les moteurs.
-- **10 %** : arrêt total.
-- **Chargeur branché** : verrou des moteurs levé.
-- **Surtension** : la charge est coupée à 12,75 V.
+- **25 %** : les moteurs sont coupés net **par la carte** (LM358 + TL431). L'ESP32 éteint tout 3 s plus tard.
+- **START sous ~41 %** : redémarrage en **basse consommation**. ESP32, WiFi et IHM sont alimentés, mais pas les moteurs.
+- **10 %** : l'ESP32 éteint tout.
+- **Batterie rechargée** au-dessus de ~41 % : les moteurs repartent.
+- **Courant** : mesuré par un shunt de 0,05 Ω.
+- **Charge et protection des cellules** : par une carte de protection 3S du commerce.
 
-Elle mesure aussi le courant (INA180A1). Voir [bms/README.md](bms/README.md) pour le fonctionnement, la simulation, les composants et le branchement.
+[bms/README.md](bms/README.md) contient le plan de soudure, la nomenclature, les branchements, le réglage et la simulation. L'ancienne version avancée (v3) reste dans `bms/README_v3_avancee.md`.
 
 Dans `robot.ino`, mettre `#define BMS_CARTE 1` quand la carte est branchée (réglage actuel : 0).
 

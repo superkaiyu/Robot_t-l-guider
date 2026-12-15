@@ -461,9 +461,10 @@
                         <span>Chargeur : <b id="bms-chargeur">—</b></span>
                         <span>Charge : <b id="bms-charge">—</b></span>
                         <span>Moteurs : <b id="bms-moteurs">—</b></span>
-                        <span>Surtension (> 12,75 V) : <b>coupée par la carte, sans le programme</b></span>
-                        <span>25 % : <b>moteurs verrouillés + robot éteint par la carte</b></span>
-                        <span>10 % : <b>arrêt total par la carte</b></span>
+                        <span>25 % : <b>moteurs coupés par la carte (LM358), robot éteint 3 s après</b></span>
+                        <span>Moteurs réautorisés : <b>au-dessus de ~41 % (après recharge)</b></span>
+                        <span>10 % : <b>extinction en basse consommation</b></span>
+                        <span>Surtension / cellules : <b>carte de protection 3S</b></span>
                     </div>
                     <div class="gps-actions">
                         <button class="btn" id="btn-charge">Arrêter la charge</button>
@@ -1400,18 +1401,21 @@
             const badge = $('badge-bms');
             badge.textContent = d.bms ? (d.extinctionDemandee ? 'extinction demandée' : d.basseConso ? 'basse consommation' : 'branchée') : 'non branchée';
             badge.className = 'badge ' + (d.bms ? (d.extinctionDemandee || d.basseConso ? 'alerte' : 'ok') : '');
-            $('bms-moteurs').textContent = !d.bms ? '—' : d.moteursAlimentes ? `alimentés (${Number(d.tensionMoteurs).toFixed(1)} V)` : 'COUPÉS par la carte (verrou 25 %)';
+            $('bms-moteurs').textContent = !d.bms ? '—' : d.moteursAlimentes ? `alimentés (${Number(d.tensionMoteurs).toFixed(1)} V)` : 'COUPÉS par la carte (batterie sous 25 %, ou sous 41 % au démarrage)';
             $('bms-moteurs').style.color = d.bms && !d.moteursAlimentes ? 'var(--rouge)' : '';
             $('bms-chargeur').textContent = !d.bms ? '—' : d.chargeur ? `branché (${Number(d.tensionChargeur).toFixed(1)} V)` : 'non branché';
             $('bms-charge').textContent = !d.bms ? '—' : d.chargeArretee ? 'arrêtée par le programme' : 'autorisée';
             chargeArreteeVue = !!d.chargeArretee;
             $('btn-charge').textContent = d.chargeArretee ? 'Autoriser la charge' : 'Arrêter la charge';
             $('btn-charge').disabled = $('btn-eteindre').disabled = !d.bms;
+            $('btn-charge').style.display = d.chargeCommandee === false ? 'none' : '';
+            $('bms-charge').textContent = d.chargeCommandee === false ? 'par la carte de protection 3S' : $('bms-charge').textContent;
+            $('bms-chargeur').textContent = d.chargeCommandee === false ? 'branché sur la batterie' : $('bms-chargeur').textContent;
             $('bms-note').textContent = !d.bms ? 'Carte BMS absente : mettre BMS_CARTE à 1 dans robot.ino quand elle est branchée.'
                 : d.extinctionDemandee ? 'Le robot coupe son alimentation. S\u2019il reste allumé, il est aussi alimenté par l\u2019USB.'
-                : d.basseConso ? 'Basse consommation : seuls l\u2019ESP32, le WiFi et l\u2019IHM sont alimentés. Brancher le chargeur lève le verrou des moteurs.' : '';
+                : d.basseConso ? 'Basse consommation : seuls l\u2019ESP32, le WiFi et l\u2019IHM sont alimentés. Recharger la batterie au-dessus de ~41 % pour retrouver les moteurs.' : '';
             if (d.bms && d.basseConso && !basseConsoVue)
-                afficherBandeau(`Mode basse consommation : batterie à ${Math.round(d.socMoyen)} %, la carte BMS a coupé les moteurs. L\u2019IHM reste disponible ; sous 10 % la carte éteindra tout. Brancher le chargeur pour lever le verrou.`);
+                afficherBandeau(`Mode basse consommation : batterie à ${Math.round(d.socMoyen)} %, la carte BMS a coupé les moteurs. L\u2019IHM reste disponible ; à 10 % le robot s\u2019éteint. Recharger la batterie (au-dessus de ~41 %) pour retrouver les moteurs.`);
             if (!d.basseConso && basseConsoVue) $('bandeau-alerte').classList.remove('visible');
             basseConsoVue = !!(d.bms && d.basseConso);
         }

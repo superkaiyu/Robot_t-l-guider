@@ -170,12 +170,12 @@ typedef DetecteurGps<HardwareSerial>::Broche BrocheGps;
 //   GPIO8  / GPIO9  : EN (L298N) ou PWM (LMD18200)      vitesse (PWM)
 #define TROIS_FILS_PAR_MOTEUR (DRIVER_MOTEUR != DRIVER_TB6612)
 
-// --- Carte BMS v3 à coupure matérielle (schéma bms/BMS_coupure_materielle_25pct.asc) ---
-// 1 = la carte BMS est branchée. C'est ELLE qui coupe à 25 % (moteurs verrouillés + robot éteint)
-//     et à 10 % (arrêt total), sans attendre le programme. L'ESP32 maintient son alimentation
-//     (GPIO47), peut arrêter la charge (GPIO40), voit si un chargeur est branché (GPIO7), si les
-//     moteurs sont alimentés (GPIO6) et mesure le courant (shunt 10 mohm + INA180A1 sur GPIO2).
-//     Redémarré par START sous 25 %, il passe en BASSE CONSOMMATION (moteurs coupés par la carte).
+// --- Carte BMS SIMPLE (v4, plaque à pastilles : bms/README.md, schéma bms/BMS_simple_25pct.asc) ---
+// 1 = la carte BMS est branchée. C'est ELLE qui coupe les moteurs à 25 % (LM358 + TL431), sans
+//     attendre le programme ; ils ne sont réautorisés qu'au-dessus de ~41 % (batterie rechargée).
+//     L'ESP32 maintient son alimentation (GPIO47), voit si les moteurs sont alimentés (GPIO6) et
+//     mesure le courant (shunt 0,05 ohm + LM358, GPIO2). Il éteint tout 3 s après la coupure des
+//     moteurs ; redémarré par START sous 41 %, il passe en BASSE CONSOMMATION, puis s'éteint à 10 %.
 // 0 = pas de carte BMS : le blocage logiciel des moteurs à 25 % reste actif.
 #define BMS_CARTE 0
 #if BMS_CARTE && !defined(ARDUINO_XIAO_ESP32S3)
@@ -183,10 +183,7 @@ typedef DetecteurGps<HardwareSerial>::Broche BrocheGps;
 #else
 #define BMS_ACTIF 0   // la XIAO n'a pas assez de broches libres pour la carte BMS
 #endif
-const int PIN_BMS_MAINTIEN = 47;      // HIGH = garde l'alimentation (relié à D6 de la carte BMS)
-const int PIN_BMS_ARRET_CHARGE = 40;  // HIGH = la charge est arrêtée (relié à R24 / Q7)
-const int PIN_BMS_CHARGEUR = 7;       // pont 100k / 22k depuis l'entrée chargeur (R31 / R32)
-const float RAPPORT_DIVISEUR_CHARGEUR = (100.0 + 22.0) / 22.0;
+const int PIN_BMS_MAINTIEN = 47;      // HIGH = garde l'alimentation (borne IO47 de la carte : R16 -> D6)
 const int PIN_BMS_MOTEURS = 6;        // pont 100k / 22k depuis l'alimentation des moteurs (R47 / R48)
 const float RAPPORT_DIVISEUR_MOTEURS = (100.0 + 22.0) / 22.0;
 
@@ -235,9 +232,9 @@ const int PIN_COURANT_ADC   = 2;  // capteur de courant (relié au GND s'il n'y 
 // ce sont les broches du port USB "UART" (Moniteur Série).
 const BrocheGps BROCHES_GPS[] = {
   { 14, "GPIO14" }, { 13, "GPIO13" }, { 12, "GPIO12" }, { 11, "GPIO11" }, { 10, "GPIO10" },
-  { 4, "GPIO4" }, { 5, "GPIO5" },
+  { 4, "GPIO4" }, { 5, "GPIO5" }, { 7, "GPIO7" },
 #if !BMS_ACTIF
-  { 6, "GPIO6" }, { 7, "GPIO7" }  // GPIO6 et GPIO7 servent à la carte BMS quand elle est branchée
+  { 6, "GPIO6" }  // GPIO6 sert à la carte BMS quand elle est branchée
 #endif
 };
 #endif
@@ -269,11 +266,11 @@ const float RAPPORT_DIVISEUR_BATTERIE = (30.0 + 10.0) / 10.0;
 const float TENSION_BATTERIE_ABSENTE = 2.0; // en dessous : pas de batterie branchée sur le pont
 // --- Mesure courant : capteur analogique. Sans capteur, la broche est reliée au GND -> 0 A.
 // Exemple ACS712-5A alimenté en 3V3 : offset ~1,65 V, ~0,185 V/A (à étalonner).
-// Avec la carte BMS : shunt 10 mohm x gain 20 (INA180A1) = 0,2 V par ampère, soit 5 A par volt
-// (jusqu'à 16 A avant saturation : un moteur bloqué reste mesuré).
+// Avec la carte BMS : shunt 0,05 ohm x gain 4,7 (LM358) = 0,235 V par ampère, soit 4,26 A par volt
+// (jusqu'à ~13 A sur l'entrée 3,3 V de l'ESP32 : un moteur bloqué reste mesuré).
 const bool CAPTEUR_COURANT_BRANCHE = BMS_ACTIF; // sinon le courant est affiché "non mesuré"
 const float COURANT_OFFSET_V = 0.0;
-const float COURANT_AMPERES_PAR_VOLT = BMS_ACTIF ? 5.0 : 1.0;
+const float COURANT_AMPERES_PAR_VOLT = BMS_ACTIF ? 1.0 / (0.05 * 4.7) : 1.0;
 
 // --- GPS ---
 // On ne fait que LIRE la position : une seule broche de données suffit (TX du module).
@@ -334,7 +331,8 @@ const float SORTIE_CHARGE_PLEINE_PCT = 88.0;
 const int VITESSE_MAX_CHARGE_PLEINE_PCT = 50;   // puissance maximale des moteurs pendant ce temps
 // Estimation de la charge et du temps restant
 const float CAPACITE_BATTERIE_AH = 2.2;     // capacité du pack (à lire sur l'étiquette)
-const float RESISTANCE_SERIE_OHM = 0.18;    // pack + shunt + MOSFET : compense la baisse de tension sous charge
+const float RESISTANCE_SERIE_OHM = 0.22;    // pack + shunt + MOSFET : compense la baisse de tension sous charge
+const float SEUIL_EXTINCTION_PCT = 10.0;    // carte BMS, basse consommation : l'ESP32 éteint tout à 10 %
 
 // =========================================================
 // VARIABLES GLOBALES
@@ -644,7 +642,7 @@ void mettreAJourPilotage() {
 
   if (arretUrgenceActif()) {
     source = PILOTE_ARRET_URGENCE;
-  } else if (batterieBloquee || basseConsommation) {
+  } else if (batterieBloquee || basseConsommation || !moteursAlimentes) {
     source = PILOTE_BATTERIE_FAIBLE;  // aucune commande acceptée : moteurs à 0
   } else if (commandeActive(cmdManette)) {
     source = PILOTE_MANETTE; g = cmdManette.rg; d = cmdManette.rd;
@@ -705,8 +703,6 @@ void rafraichirMesures(float deltaTSec) {
   // pour ne pas croire la batterie plus vide qu'elle n'est quand les moteurs tirent.
   mesSoc = socDepuisTensionCellule((mesBatterie + mesCourant * RESISTANCE_SERIE_OHM) / NB_CELLULES_EQUIVALENT);
 #if BMS_ACTIF
-  tensionChargeur = analogReadMilliVolts(PIN_BMS_CHARGEUR) / 1000.0 * RAPPORT_DIVISEUR_CHARGEUR;
-  chargeurBranche = tensionChargeur > 9.0;
   tensionMoteurs = analogReadMilliVolts(PIN_BMS_MOTEURS) / 1000.0 * RAPPORT_DIVISEUR_MOTEURS;
 #endif
 
@@ -747,17 +743,39 @@ void suivreChargePleine() {
   mettreAJourPilotage();
 }
 
-// Carte BMS v3 : la coupure à 25 % et à 10 % est faite par la carte elle-même. Le programme
-// regarde seulement si elle a coupé les moteurs (verrou posé) : dans ce cas le robot a été
-// redémarré par START sous 25 % -> mode basse consommation (électronique seule).
+// Carte BMS simple : la coupure des moteurs à 25 % est faite par la carte elle-même (GPIO6 à 0).
+// - Les moteurs étaient alimentés et la carte vient de les couper : le programme éteint tout 3 s plus tard.
+// - Démarrage avec les moteurs déjà coupés (START sous ~41 %) : basse consommation, extinction à 10 %.
 void suivreCarteBms() {
 #if BMS_ACTIF
   static int confirmations = 0;
+  static bool moteursOntTourne = false;
+  static unsigned long debutCoupureMs = 0, debutDixPctMs = 0;
   bool alimentes = tensionMoteurs > 6.0 || mesBatterie < TENSION_BATTERIE_ABSENTE;
+  if (alimentes && moteursAlimentes) moteursOntTourne = true;
+  // extinctions décidées par le programme
+  if (!moteursAlimentes && moteursOntTourne) {
+    if (debutCoupureMs == 0) debutCoupureMs = millis() | 1;
+    if (millis() - debutCoupureMs > 3000) eteindreRobot("batterie à 25 % : moteurs coupés par la carte BMS");
+  }
+  if (basseConsommation && socFiltre >= 0 && socFiltre <= SEUIL_EXTINCTION_PCT) {
+    if (debutDixPctMs == 0) debutDixPctMs = millis() | 1;
+    if (millis() - debutDixPctMs > 3000) eteindreRobot("batterie à " + String(SEUIL_EXTINCTION_PCT, 0) + " % en basse consommation");
+  } else {
+    debutDixPctMs = 0;
+  }
   if (alimentes == moteursAlimentes) { confirmations = 0; return; }
   if (++confirmations < 3) return; // 3 mesures de suite (~0,5 s) : pas de fausse alerte
   confirmations = 0;
   moteursAlimentes = alimentes;
+  if (!alimentes && moteursOntTourne) {
+    // coupure en roulant : la carte vient de couper les moteurs à 25 %
+    Serial.println("[BMS] Batterie à 25 % : moteurs coupés par la carte, extinction dans 3 s");
+    noterEvenement("coupure-25", "Batterie à 25 % : moteurs coupés par la carte BMS, extinction dans 3 s");
+    declencherClignotement(20);
+    mettreAJourPilotage();
+    return;
+  }
   basseConsommation = !alimentes;
   String texte;
   if (basseConsommation) {
@@ -769,7 +787,7 @@ void suivreCarteBms() {
   } else {
     setCpuFrequencyMhz(240);
     WiFi.setTxPower(PUISSANCE_WIFI);
-    texte = "Moteurs de nouveau alimentés (verrou levé par le chargeur)";
+    texte = "Moteurs de nouveau alimentés";
   }
   Serial.println("[BMS] " + texte);
   noterEvenement(basseConsommation ? "basse-conso" : "moteurs-ok", texte);
@@ -1250,6 +1268,7 @@ void construireTelemetrie(String& t) {
   jsonChampBool(t, "chargeur", chargeurBranche);
   jsonChamp(t, "tensionChargeur", tensionChargeur);
   jsonChampBool(t, "chargeArretee", chargeArretee);
+  jsonChampBool(t, "chargeCommandee", false);   // la carte simple n'a pas d'entrée chargeur (carte de protection 3S)
   jsonChampBool(t, "demarrageRefuse", demarrageRefuse);
   jsonChampBool(t, "moteursAlimentes", moteursAlimentes);
   jsonChamp(t, "tensionMoteurs", tensionMoteurs);
@@ -1543,10 +1562,7 @@ void handleHeure() {
 // ---------- Carte BMS ----------
 // Arrêt de charge commandé par le programme (la protection surtension matérielle reste active)
 void reglerCharge(bool arreter) {
-  chargeArretee = arreter;
-#if BMS_ACTIF
-  digitalWrite(PIN_BMS_ARRET_CHARGE, arreter ? HIGH : LOW);
-#endif
+  chargeArretee = arreter;   // carte simple : pas de commande de charge (la charge passe par la carte de protection 3S)
   noterEvenement(arreter ? "charge-" : "charge+", arreter ? "Charge arrêtée par le programme" : "Charge autorisée");
 }
 
@@ -1799,8 +1815,6 @@ void setup() {
   // En tout premier : tenir l'alimentation (le bouton START n'est appuyé qu'un instant)
   pinMode(PIN_BMS_MAINTIEN, OUTPUT);
   digitalWrite(PIN_BMS_MAINTIEN, HIGH);
-  pinMode(PIN_BMS_ARRET_CHARGE, OUTPUT);
-  digitalWrite(PIN_BMS_ARRET_CHARGE, LOW);
 #endif
   Serial.begin(115200);
   delay(1000);
