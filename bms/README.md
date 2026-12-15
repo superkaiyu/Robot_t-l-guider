@@ -1,7 +1,5 @@
 # Carte BMS simple (v4) : coupure des moteurs à 25 %, à souder sur une plaque à pastilles
 
-> **En cours de finition** : plan de soudure encore en optimisation. Les temps du tableau de simulation sont à reconfirmer sur cette version (simulation relancée).
-
 Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastilles :
 
 - **31 composants traversants**, rien en CMS ;
@@ -14,7 +12,9 @@ Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastille
 |---|---|
 | [`BMS_simple_plan_de_soudure.svg`](BMS_simple_plan_de_soudure.svg) | Plan de soudure : où mettre chaque composant, et les pistes à faire dessous. Il s'ouvre dans un navigateur ; on peut l'imprimer à l'échelle. |
 | [`BMS_simple_cablage.md`](BMS_simple_cablage.md) | Liste des composants, et tableau de ce qui doit être relié, pour vérifier au multimètre. |
-| `BMS_simple_25pct.asc` | Schéma LTspice câblé, avec simulation de 300 s. |
+| `BMS_simple_25pct.asc` | Schéma LTspice câblé, avec simulation de 300 s (batterie accélérée). |
+| `BMS_simple_longue_duree.asc` | Le même schéma avec la vraie batterie (2,2 Ah) : décharge complète, environ 8 h simulées. |
+| [`BMS_simple_consommation.svg`](BMS_simple_consommation.svg) | Courbes de consommation sur une décharge complète (voir plus bas). |
 | `BMS_coupure_materielle_25pct.asc` + [`README_v3_avancee.md`](README_v3_avancee.md) | Ancienne version avancée (v3), plus complète mais beaucoup plus difficile à souder. |
 
 ## Ce que fait la carte
@@ -119,17 +119,44 @@ Résultats du simulateur Python (`verification/run_v4.py`, capacité accéléré
 | Temps | Ce qui se passe |
 |---|---|
 | 1 s | START. Les moteurs démarrent 0,6 s plus tard (anti-rebond). Ralentis tant que la batterie est au-dessus de 90 % (jusqu'à ~7,8 s). |
-| ≈ 29,6 s | Batterie à 25 % → **moteurs coupés net** par U1B / M4 |
-| ≈ 32,6 s | L'ESP32 éteint tout (GPIO47) |
+| ≈ 29,7 s | Batterie à 25 % → **moteurs coupés net** par U1B / M4 |
+| ≈ 32,7 s | L'ESP32 éteint tout (GPIO47) |
 | 40 s | START → **basse consommation** (50 mA), moteurs toujours coupés |
-| ≈ 230,6 s | 10 % → l'ESP32 éteint tout |
+| ≈ 223,8 s | 10 % → l'ESP32 éteint tout |
 | 250 – 280 s | Recharge de la batterie (robot éteint) |
-| 285 s | START → les moteurs repartent |
+| 285 s | START → les moteurs repartent (0,8 s plus tard) |
+
+Calcul : environ 30 s pour `run_v4.py`, 10 s pour `tests_v4.py`.
 
 Tests (`verification/tests_v4.py`) :
 - un moteur bloqué (≈ 7 A pendant 1,5 s) à 30 % ne coupe pas le robot ;
 - un démarrage à 35 % garde les moteurs coupés ;
 - un démarrage à 45 % les autorise.
+
+### Consommation sur une décharge complète (vraie batterie)
+
+`verification/longue_duree.py` simule la batterie réelle de **2,2 Ah**, de la pleine charge jusqu'à l'extinction (environ 8 h simulées, 1 minute de calcul) :
+
+1. START, puis le robot roule par cycles : **60 s à 1,5 A** (pointe de 3 A pendant 1 s au démarrage), puis **30 s d'arrêt** ;
+2. à 25 % la carte coupe les moteurs, et l'ESP32 éteint tout 3 s plus tard ;
+3. une minute après, nouvel appui sur START : électronique seule ;
+4. à 10 % l'ESP32 éteint tout. Ensuite la batterie ne débite plus rien.
+
+![Consommation sur une décharge complète](BMS_simple_consommation.svg)
+
+| Phase | Durée | Courant moyen | Puissance moyenne | Énergie |
+|---|---|---|---|---|
+| Roulage (100 % → 25 %) | 1 h 41 min | 0,99 A (pointes 3,2 A) | 11 W | 19 Wh |
+| Électronique seule (25 % → 10 %) | 6 h 02 min | 55 mA | 0,6 W | 3,6 Wh |
+| Robot éteint | — | 0 µA | 0 W | — |
+
+Le roulage ralentit au-dessus de 90 % (pendant les 20 premières minutes) : le courant y est divisé par 2.
+
+> **Ce sont des estimations.** Le profil de roulage (en haut de `longue_duree.py`) et la consommation de l'ESP32 + GPS ne sont pas mesurés. Mesurer le courant réel dans l'IHM, puis mettre ces valeurs dans `longue_duree.py` et relancer.
+
+Le script écrit aussi `verification/longue_duree.csv` : une ligne par seconde, séparateur `;`, virgule décimale. Il s'ouvre directement dans Excel.
+
+**Dans LTspice** : ouvrir `BMS_simple_longue_duree.asc`, puis **Run**. Le calcul prend quelques minutes. Tracer `-I(Rint)` (courant tiré de la batterie ; le signe moins vient du sens de Rint dans le schéma), `V(soc)` (charge), `V(vsw)`, `V(vmot)` et `V(vout)`. Pour l'énergie consommée, tracer `-V(vb,bm)*I(Rint)`, puis **Ctrl + clic** sur le nom de la courbe : LTspice affiche sa moyenne et son intégrale, en joules (diviser par 3600 pour avoir des Wh). On rappuie sur START deux fois, à 6400 s et à 7200 s. Si le premier appui arrive avant la coupure, le second rallume quand même l'électronique.
 
 Pour tout relancer : double-clic sur `bms_simulation.bat` à la racine du projet. Il lance aussi la v3.
 
@@ -138,7 +165,8 @@ Pour tout relancer : double-clic sur `bms_simulation.bat` à la racine du projet
 - `circuit_v4.py` : le circuit simulé. Il contient la liste des composants, utilisée aussi pour le schéma.
 - `run_v4.py` : le scénario de 300 s.
 - `tests_v4.py` : les tests ci-dessus.
-- `gen_asc_v4.py` : dessine le schéma LTspice câblé et le vérifie broche par broche.
+- `longue_duree.py` + `courbes_conso.py` : la décharge complète avec la vraie batterie, et le dessin des courbes.
+- `gen_asc_v4.py` : dessine le schéma LTspice câblé (et sa variante longue durée) et le vérifie broche par broche.
 - `plaque_v4.py` : plan de soudure. Il contient :
   - le placement sur la grille, optimisé pour avoir peu de fils et de straps (`plaque_v4_placement.json`) ;
   - le routage des pistes, sans jamais toucher un autre net ;
@@ -149,6 +177,7 @@ Pour tout relancer : double-clic sur `bms_simulation.bat` à la racine du projet
 cd bms\verification
 py run_v4.py
 py tests_v4.py
+py longue_duree.py
 py gen_asc_v4.py
 py plaque_v4.py
 ```

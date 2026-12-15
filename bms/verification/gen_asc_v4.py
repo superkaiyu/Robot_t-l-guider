@@ -44,8 +44,8 @@ B('Bvest', 'V=4*V(adc)+V(ia)/0.235*{RCOMP}', 'vest')
 DEF['Rfil'] = ('res', '10k', None, {'1': 'vest', '2': 'vfil'})
 DEF['Cfil'] = ('cap', '10u', None, {'1': 'vfil', '2': '0'})
 B('Bvit', 'V=V(en)*(1-0.5/(1+exp(limit(-60*(V(vfil)-{VC90}),-60,60))))', 'vit')
-B('Brun', 'V=limit(idt(100*(V(msen)>1),0,V(en)<0.5),0,1)', 'run')
-B('Boff', 'V=limit(idt(((V(run)>0.5)&(V(msen)<1))/3+(V(vfil)<{VC10})/3,0,V(en)<0.5),0,1)', 'off')
+B('Brun', 'V=limit(idt(100*(V(msen)>1),0,V(vout)<1),0,1)', 'run')
+B('Boff', 'V=limit(idt(((V(run)>0.5)&(V(msen)<1))/3+(V(vfil)<{VC10})/3,0,V(vout)<1),0,1)', 'off')
 V('Vmot', 'PWL(0 0 2 0 2.01 2)', 'imot')
 V('Vkick', 'PULSE(0 4 2 10m 300m 1u 5)', 'ikick')
 V('Vtx', 'PULSE(0 1 0.02 0.5m 0.5m 4m 40m)', 'tx')
@@ -189,6 +189,39 @@ def construire():
         S.etiq[net] = [pt for bb, (pt, d) in S.broches(nom).items() if DEF[nom][3][bb] == net][0]
     return S.router(bornes=(32, 48, 4300, 2000))
 
+# Variante « longue durée » : même schéma, vraie batterie 2,2 Ah, roulage par cycles, ~8 h simulées.
+# Mêmes réglages que longue_duree.py (simulateur Python), qui trouve : moteurs coupés à ~6030 s (25 %),
+# extinction à ~27 800 s (10 %). Deux appuis sur START après la coupure (6400 et 7200 s) : si le premier
+# tombe trop tôt, le second rallume quand même l'électronique seule.
+LONGUE = [
+    ('SYMATTR Value PWL(0 0 2 0 2.01 2)', 'SYMATTR Value PULSE(0 1.5 2.5 1m 1m 60 90)'),
+    ('SYMATTR Value PULSE(0 4 2 10m 300m 1u 5)', 'SYMATTR Value PULSE(0 1.5 2.5 1m 1m 1 90)'),
+    ('SYMATTR Value PULSE(0 1 0.02 0.5m 0.5m 4m 40m)', 'SYMATTR Value 0.1'),
+    (';Capacite ACCELEREE (Qah = 0,02 Ah) pour tout voir en 300 s.',
+     ';LONGUE DUREE : vraie batterie 2,2 Ah, ~8 h simulees (calcul : quelques minutes).'),
+    (';SCENARIO (300 s)', ';SCENARIO LONGUE DUREE (8 h)'),
+    (';1 s START : robot complet ; au-dessus de 90 % le programme ralentit (courant divise par 2).',
+     ';1 s START. Le robot roule 60 s (1,5 A, pointe 3 A pendant 1 s) puis s arrete 30 s, en boucle. Ralenti au-dessus de 90 %.'),
+    (';~29 s : batterie a 25 %', ';~6030 s (1 h 41) : batterie a 25 %'),
+    (';40 s START : U1B reste bas', ';6400 s et 7200 s START : U1B reste bas'),
+    (';~231 s : 10 % -> l ESP32 eteint tout. 250-280 s : batterie rechargee (chargeur sur la batterie). 285 s START : les moteurs repartent.',
+     ';~27800 s (7 h 44) : 10 % -> l ESP32 eteint tout ; la batterie ne debite plus rien. Tracer I(Rint) et V(soc) sur toute la duree.'),
+    ('!.param Qah=0.02 ', '!.param Qah=2.2 '),
+    ('!.func appui(t) {porte(t,1,2.5)+porte(t,40,41.5)+porte(t,285,286.5)}', '!.func appui(t) {porte(t,1,2.5)+porte(t,6400,6401.5)+porte(t,7200,7201.5)}'),
+    ('!.func chargeur(t) {porte(t,250,280)} ; chargeur 12,6 V / 3 A branche sur la batterie de 250 a 280 s',
+     '!.func chargeur(t) {0} ; pas de recharge dans ce scenario'),
+    ('!.tran 0 300 0 5m', '!.tran 0 29000 0 0.5'),
+]
+
+
+def variante_longue(source, cible):
+    texte = open(source, encoding='latin-1', newline='').read()
+    for a, b in LONGUE:
+        assert texte.count(a) == 1, a
+        texte = texte.replace(a, b)
+    open(cible, 'w', encoding='latin-1', newline='').write(texte)
+
+
 if __name__ == '__main__':
     sortie = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ICI, '..', 'BMS_simple_25pct.asc')
     c = conflits(S, 32)
@@ -201,4 +234,10 @@ if __name__ == '__main__':
     for e in err[:30]: print('  ', e)
     if len(sys.argv) > 2:
         apercu_svg(sortie, sys.argv[2], (4400, 2500))
+    if len(sys.argv) == 1:
+        longue = os.path.join(ICI, '..', 'BMS_simple_longue_duree.asc')
+        variante_longue(sortie, longue)
+        err2, nb2, nf2 = verifier(longue, {n: d[3] for n, d in DEF.items()})
+        print(f'variante longue durée : {nb2} broches, {nf2} fils ; erreurs : {len(err2)}')
+        err += err2
     sys.exit(0 if not err and not echecs and not c else 1)

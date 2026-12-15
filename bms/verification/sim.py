@@ -229,7 +229,7 @@ def simulate(p, tstop, dt0=5e-3, sonde=(), build_fn=None):
     xp = x.copy()
     # point de départ : petite résolution statique (dt très grand)
     nxt = 0
-    while t < tstop - 1e-12:
+    while t < tstop - 1e-12 and not p.get('fin'):   # p['fin'] = True : arrêt anticipé demandé par le scénario
         h = min(dt, tstop - t)
         tn = t + h
         xn = xp.copy()

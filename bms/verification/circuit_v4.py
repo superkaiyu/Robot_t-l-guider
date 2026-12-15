@@ -11,6 +11,12 @@ Mêmes noms de composants que le schéma LTspice (gen_asc_v4.py)."""
 import math
 from sim import Circuit
 
+def sp(x, w=2e-3):
+    # « max(x, 0) » arrondi sur 2 mV : la sortie de l'ampli touche 0 V sans angle vif,
+    # sinon le calcul n'arrive plus à converger quand le courant de la batterie s'annule
+    return w * math.log1p(math.exp(min(x / w, 60))) if x < 60 * w else x
+
+
 def sig(x):
     return 1 / (1 + math.exp(min(max(-x, -60), 60)))
 
@@ -64,7 +70,7 @@ def build(p):
     C('adc', '0', 1e-9); C('ia', '0', 1e-9)
     # U1A (LM358) : amplificateur inverseur du shunt, gain 4,7
     alim = lambda V: max(V('vsw') - 1.4, 0)
-    c.add('BV', c.n('va'), -1, lambda V, t: min(max(-2000 * V('ninv'), 0), alim(V)), ['ninv', 'vsw'])
+    c.add('BV', c.n('va'), -1, lambda V, t: min(sp(-2000 * V('ninv')), alim(V)), ['ninv', 'vsw'])
     # TL431 en référence 2,495 V (REF relié à la cathode)
     c.add('BI', c.n('ref'), -1, lambda V, t: 5e-3 * sig((V('ref') - 2.495) / 0.001) * min(max((V('ref') - 2) / 0.5, 0), 1) + 1e-9 * V('ref'), ['ref'])
     # U1B (LM358) : comparateur, sortie haute = moteurs autorisés
@@ -90,8 +96,9 @@ def build(p):
     prog = {'run': False, 'tcut': 0.0, 't10': 0.0, 'off': False}
     p['prog'] = prog
     def apres_pas(V, t, h):
-        if V('en') < 0.5:
+        if V('vout') < 1.0:   # ESP32 vraiment éteint (3,3 V retombé) : il repartira de zéro au prochain START
             prog.update(run=False, tcut=0.0, t10=0.0, off=False); return
+        if V('en') < 0.5: return
         if t < prog.get('t_boot', 0): return
         moteurs = V('msen') > 1.0
         if moteurs: prog['run'] = True

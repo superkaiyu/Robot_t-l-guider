@@ -8,6 +8,7 @@ if %errorlevel%==0 (set PY=py -3) else (set PY=python)
 echo === Carte simple (v4) ===
 %PY% run_v4.py
 %PY% tests_v4.py
+%PY% longue_duree.py
 %PY% gen_asc_v4.py
 %PY% plaque_v4.py
 echo === Version avancee (v3) ===
