@@ -1,4 +1,5 @@
-"""Génère le schéma LTspice du BMS v3 (bms/BMS_coupure_materielle_25pct.asc) et le netlist attendu.
+"""Liste des composants du BMS v3 (utilisée par gen_asc_v3_cable.py, qui dessine le schéma câblé
+bms/BMS_coupure_materielle_25pct.asc) + version de contrôle à étiquettes et comparaison avec la simulation.
 Coupure MATÉRIELLE à 25 % (verrou moteurs + arrêt complet), redémarrage basse consommation par
 START (électronique seule), arrêt total matériel à 10 %, ralentissement logiciel au-dessus de 90 %.
 Connexions par étiquettes de net (FLAG) au bout d'un petit fil, comme gen_asc.py."""
@@ -246,8 +247,9 @@ def comparer_avec_simulation():
     return not manque and not enplus
 
 if __name__ == '__main__':
-    # Sans argument : écrit ../BMS_coupure_materielle_25pct.asc et attendu_v3.json à côté de ce script
-    asc = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ICI, '..', 'BMS_coupure_materielle_25pct.asc')
+    # Sans argument : écrit schema_etiquettes.asc (version à étiquettes) et attendu_v3.json à côté de ce script.
+    # Le schéma officiel, entièrement câblé, est écrit par gen_asc_v3_cable.py.
+    asc = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ICI, 'schema_etiquettes.asc')   # version à étiquettes (contrôle)
     att = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ICI, 'attendu_v3.json')
     os.chdir(ICI)
     generer(asc)

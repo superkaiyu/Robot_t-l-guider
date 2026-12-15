@@ -9,3 +9,4 @@ sessions/
 # Résultats de la simulation du BMS (bms/verification)
 bms/verification/v3.pkl
 bms/verification/attendu*.json
+bms/verification/schema_etiquettes.asc

@@ -144,6 +144,34 @@ Avec la carte, le GPS ne peut plus être cherché sur GPIO6 et GPIO7 : garder GP
 1. Ouvrir `BMS_coupure_materielle_25pct.asc`, puis cliquer sur **Run**.
 2. Tracer `V(vb)`, `V(vsw)`, `V(vmot)`, `V(soc)`, `V(lk)` (verrou) et `I(Rint)`.
 
+### Lire le schéma
+
+Tout le câblage est dessiné avec des **fils**, bloc par bloc (titres numérotés sur le schéma) :
+
+- **En haut** : la commande.
+  - 1) Surtension et autorisation de charge.
+  - 2) Chargeur.
+  - 3) Verrou des moteurs.
+  - 4) Arrêt complet.
+  - 5) Surveillance 25 % / 10 %.
+  - 6) Marche / maintien.
+  - 7) Interrupteur des moteurs.
+- **Au milieu** : la **ligne de puissance**, tracée en ligne droite : batterie → M1 → shunt → M4 → moteurs.
+- **En bas** :
+  - 8) Le modèle de la batterie.
+  - 9) Le modèle du programme de l'ESP32 et le scénario.
+  - 10) Les charges.
+
+**Conventions de lecture :**
+- **Croisement** : deux fils qui se croisent **sans point** ne se touchent pas (convention LTspice). Ils ne sont reliés que lorsqu'un fil s'arrête sur l'autre (un point apparaît).
+- **Masse** : le symbole habituel (triangle).
+- **Noms en couleur** : ils servent à tracer les courbes. Ils indiquent aussi ce que lisent les sources comportementales (B…) :
+  - les entrées REF des TL431 : `r1`, `r10`, `r25`, au bout du fil qui arrive à gauche du symbole ;
+  - les entrées de l'INA180 : `vsh`, `vsw` ;
+  - les signaux du modèle de l'ESP32.
+  Chaque nom n'apparaît qu'**une seule fois** : il ne crée aucune liaison cachée.
+- **Bouton START et chargeur** : ce sont les sources `Bstart` et `Bchg`. Les instants des appuis et de la charge sont réglés dans les directives `.func start(...)` et `.func chargeur(...)`.
+
 La capacité est **accélérée** pour tout voir en 300 s : `Qah = 0,02 Ah` au lieu d'environ 2,2 Ah.
 
 | Temps | Ce qui se passe | Résultat (simulateur Python) |
@@ -177,8 +205,8 @@ Le programme de l'ESP32 est représenté par des sources comportementales (bloc 
   - les seuils réels de 25 % et 10 % ;
   - qu'un arrêt logiciel ne pose pas le verrou ;
   - qu'un blocage moteur de 8,5 A près de 25 % ne coupe pas le robot (capacité réelle 2,2 Ah).
-- `gen_asc_v3.py` : génère le `.asc` et vérifie qu'il contient **exactement** les composants simulés.
-- `verifier_asc.py` : relit le `.asc` comme LTspice et vérifie chaque broche.
+- `gen_asc_v3_cable.py` : dessine le schéma **câblé**. Chaque composant est placé à la main, puis le routeur de `cablage.py` trace les fils sans jamais toucher un autre net. Le script relit ensuite le `.asc` comme LTspice (connexions par les fils seulement) et vérifie chaque broche. Enfin, il compare la liste des composants avec le circuit simulé.
+- `gen_asc_v3.py` : liste des composants et des valeurs. Il produit aussi une version de contrôle « à étiquettes » (`schema_etiquettes.asc`), que relit `verifier_asc.py`.
 - `voir.py` : affiche des tensions entre deux instants.
 - Fichiers de la v2 : `gen_asc.py`, `run2.py`, `run3.py`.
 
@@ -192,6 +220,5 @@ En ligne de commande, taper **une commande par ligne** (sous Windows : `py`, pas
 cd bms\verification
 py run_v3.py
 py tests_v3.py
-py gen_asc_v3.py
-py verifier_asc.py
+py gen_asc_v3_cable.py
 ```

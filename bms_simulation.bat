@@ -7,6 +7,5 @@ if %errorlevel%==0 (set PY=py -3) else (set PY=python)
 %PY% -m pip install --quiet numpy
 %PY% run_v3.py
 %PY% tests_v3.py
-%PY% gen_asc_v3.py
-%PY% verifier_asc.py
+%PY% gen_asc_v3_cable.py
 pause

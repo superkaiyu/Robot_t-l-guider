@@ -4,13 +4,13 @@ import json, os, re, sys
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 from gen_asc import PINS
-# Sans argument : vérifie le schéma v3 (le netlist attendu est recalculé s'il manque)
+# Sans argument : vérifie la version à étiquettes du schéma v3 (le schéma câblé est vérifié par gen_asc_v3_cable.py) (le netlist attendu est recalculé s'il manque)
 if len(sys.argv) < 3:
     att = os.path.join(ICI, 'attendu_v3.json')
     if not os.path.exists(att):
         import gen_asc_v3
         json.dump({c[1]: c[6] for c in gen_asc_v3.C}, open(att, 'w'), indent=0)
-    sys.argv = [sys.argv[0], sys.argv[1] if len(sys.argv) > 1 else os.path.join(ICI, '..', 'BMS_coupure_materielle_25pct.asc'), att]
+    sys.argv = [sys.argv[0], sys.argv[1] if len(sys.argv) > 1 else os.path.join(ICI, 'schema_etiquettes.asc'), att]
 def rot(px, py, r):
     return {'R0': (px, py), 'R90': (-py, px), 'R180': (-px, -py), 'R270': (py, -px),
             'M0': (-px, py), 'M90': (py, px), 'M180': (px, -py), 'M270': (-py, -px)}[r]
