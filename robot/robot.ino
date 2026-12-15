@@ -852,7 +852,7 @@ void eteindreRobot(const String& raison) {
   appliquerCommandes(0, 0);
   journal.ecrire();
 #if BMS_ACTIF
-  digitalWrite(PIN_BMS_MAINTIEN, LOW); // C2 se vide en ~1,5 s, puis M1 s'ouvre
+  digitalWrite(PIN_BMS_MAINTIEN, LOW); // Q2 se bloque, R7 ramène la grille de M1 à +BAT : M1 s'ouvre, tout s'éteint
 #endif
 }
 

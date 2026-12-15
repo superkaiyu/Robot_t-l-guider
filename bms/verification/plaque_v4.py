@@ -341,7 +341,7 @@ def dessiner(chemin, pins, pistes, straps):
            ('bleu : signaux (fil fin ou pont d étain)', '#2a7ab0', 13),
            ('Tirets rouges : STRAP = fil isolé soudé côté composants', '#d00', 13),
            ('Chimiques : + marqué en rouge. Diode : bague = cathode.', '#000', 13),
-           ('LM358 sur support, encoche vers le bas du plan.', '#000', 13),
+           ('LM358 sur support, encoche (broche 1) vers le ' + ('haut' if P['U1'][1] == 'hr' else 'bas') + ' du plan.', '#000', 13),
            ('IRF9530 debout, face métal (S D G) comme dessinée.', '#000', 13),
            ('2N1711 (rond, métal) : ergot côté E. Boîtier = collecteur, ne doit rien toucher.', '#000', 13),
            ('U3 : régulateur 12 V -> 3,3 V (Vin I, GND G, Vout O) -> 3V3 de l ESP32.', '#000', 13),

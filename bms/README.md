@@ -15,6 +15,7 @@ Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastille
 | `BMS_simple_25pct.asc` | Schéma LTspice câblé, avec simulation de 300 s (batterie accélérée). |
 | `BMS_simple_longue_duree.asc` | Le même schéma avec la vraie batterie (2,2 Ah) : décharge complète, environ 8 h simulées. |
 | [`BMS_simple_consommation.svg`](BMS_simple_consommation.svg) | Courbes de consommation sur une décharge complète (voir plus bas). |
+| `Explication_Composants_Carte_Alimentation-v3.xlsx` | Classeur Excel : rôle et calcul de chaque composant, calculateur (seuils, chauffe, autonomie), code expliqué étape par étape, manipulations à faire (simulation, fabrication, essais réels). |
 | `BMS_coupure_materielle_25pct.asc` + [`README_v3_avancee.md`](README_v3_avancee.md) | Ancienne version avancée (v3), plus complète mais beaucoup plus difficile à souder. |
 
 ## Ce que fait la carte
@@ -65,7 +66,7 @@ Mesures vers l'ESP32 :
 3. **Sens à respecter :**
    - diode D6 : bague (cathode) du côté marqué ;
    - chimique Cs : le + est marqué en rouge ;
-   - LM358 : encoche vers le bas du plan ;
+   - LM358 : encoche (broche 1) vers le **haut** du plan, comme dessiné (le chiffre 1 est marqué à côté de la broche 1) ;
    - TL431 : face plate comme dessinée (lettres R A K) ;
    - 2N1711 (boîtier rond en métal) : l'**ergot** est à côté de l'émetteur **E** ; la base **B** est la patte du milieu du triangle, le collecteur **C** est en face de E. Les trois pattes tombent pile sur les trous (C et E à 2 trous d'écart, B un trou à côté). **Le boîtier métal est relié au collecteur** : il ne doit toucher ni un autre composant ni un fil. À vérifier au multimètre en test diode : B → E et B → C donnent ~0,6 V, et le boîtier sonne avec C ;
    - IRF9530 : S D G comme dessiné. **La languette métal est reliée au drain** (M1 : +12 V électronique, M4 : +12 V moteurs) : les deux languettes ne doivent pas se toucher, ni toucher le châssis.
