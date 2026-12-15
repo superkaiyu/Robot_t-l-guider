@@ -182,7 +182,7 @@ def simulate(p, tstop, dt0=5e-3, sonde=(), build_fn=None):
             elif kind in ('NPN', 'PNP'):
                 cc, bb, ee = e[1:4]
                 s = 1 if kind == 'NPN' else -1
-                Is, Bf, Br = 1e-14, 250, 5
+                Is, Bf, Br = 1e-14, (e[4] if len(e) > 4 else 250), 5
                 vbe = s * (v(bb) - v(ee)); vbc = s * (v(bb) - v(cc))
                 ef, def_ = lexp(vbe / VT); er, der = lexp(vbc / VT)
                 If = Is * (ef - 1); Ir = Is * (er - 1)

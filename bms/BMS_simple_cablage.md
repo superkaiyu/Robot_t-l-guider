@@ -11,14 +11,13 @@ Généré par `verification/plaque_v4.py` à partir du plan de soudure.
 | 1 | Bornier à vis 2 points, pas 5,08 mm | ELEC | J2 |
 | 1 | Bornier à vis 2 points, pas 5,08 mm | MOT | J3 |
 | 1 | Bornier à vis 2 points, pas 5,08 mm | START | J4 |
-| 2 | Boîtier TO-92 | BC547 | Q10, Q2 |
 | 1 | Boîtier TO-92 | TL431 | U2 |
 | 1 | Condensateur chimique 25 V | 22 µF | C3 |
 | 1 | Condensateur chimique 25 V | 47 µF | Cs |
 | 1 | Condensateur céramique | 100 nF | Cdec |
 | 1 | Diode Schottky | 1N5819 | D6 |
 | 1 | Double ampli-op DIP-8 (+ support 8 broches) | LM358 | U1 |
-| 2 | MOSFET canal P TO-220 | IRF4905 | M1, M4 |
+| 2 | MOSFET canal P TO-220 | IRF9530 | M1, M4 |
 | 1 | Régulateur à découpage 12 V -> 3,3 V, 1 A, 3 broches | TSR 1-2433 | U3 |
 | 4 | Résistance 1/4 W 1 % | 100k | R14, R47, R7, Rgm |
 | 4 | Résistance 1/4 W 1 % | 10k | R2, R43, Rb, Rin |
@@ -31,6 +30,7 @@ Généré par `verification/plaque_v4.py` à partir du plan de soudure.
 | 1 | Résistance 1/4 W 1 % | 47k | Rf |
 | 1 | Résistance ajustable multitour | 5k | RV1 |
 | 1 | Résistance de puissance | 0,05 Ω 2 W | Rs |
+| 2 | Transistor NPN boîtier métal TO-39 | 2N1711 | Q10, Q2 |
 
 ## Nets : ce qui doit être relié (à vérifier au multimètre, mode continuité)
 
@@ -38,10 +38,10 @@ Notation : `M1.S` = broche Source de M1, `U1.5` = broche 5 du LM358, `Q2.B` = ba
 
 | Net | À relier ensemble |
 |---|---|
-| +BAT | J1.1, M1.S, R7, J4.1 |
+| +BAT | J1.1, M1.S, M4.S, R7, J4.1, Rgm |
 | -BAT (avant le shunt) | J1.2, Rs, Rin |
-| GND (masse du robot) | J2.2, J3.2, Q2.E, R14, Rs, U1.3, U1.4, Cdec, U2.A, Rb, Cs.-, Q10.E, J5.6, U3.GND, C3.-, R2, R48 |
-| +12 V électronique | M1.D, M4.S, J2.1, U1.8, Cdec, Rz, Rt1, Rgm, U3.Vin, R1 |
+| GND (masse du robot) | J3.2, J2.2, Q2.E, R14, Rs, U1.3, U1.4, Cdec, U2.A, Rb, Cs.-, Q10.E, J5.6, U3.GND, C3.-, R2, R48 |
+| +12 V électronique | M1.D, J2.1, U1.8, Cdec, Rz, Rt1, U3.Vin, R1 |
 | +12 V moteurs | M4.D, J3.1, R47 |
 | GPIO1 (tension) | J5.3, R1, R2 |
 | base de Q10 | R43, Q10.B |

@@ -43,7 +43,7 @@ def courant_moteurs(t):
 
 
 p = dict(soc0=1.0, Qah=CAPACITE_AH, tx=TX, pas_sortie=1.0, appuis=[1],
-         imot=courant_moteurs, ikick=lambda t: 0.0, ic={'g1': 12.5, 'gm': 0}, dvmax=0.3)
+         imot=courant_moteurs, ikick=lambda t: 0.0, ic={'g1': 12.5, 'gm': 12.5}, dvmax=0.3)
 
 # suivi des événements : extinctions de l'ESP32, nouvel appui sur START, fin du calcul
 ev = {'allume': False, 'extinctions': [], 'moteurs_coupes': None, 'fin': None}
@@ -57,7 +57,7 @@ def build_scenario(p):
     def apres(V, t, h):
         prog_esp(V, t, h)
         allume = V('vout') > 3.0
-        if ev['moteurs_coupes'] is None and t > 5 and V('vmot') < 5 and allume:
+        if ev['moteurs_coupes'] is None and t > 5 and V('vb') - V('gm') < 1 and allume:   # M4 ouvert par la carte
             ev['moteurs_coupes'] = (t, st['soc'])
         if ev['allume'] and not allume:
             ev['extinctions'].append((t, st['soc']))

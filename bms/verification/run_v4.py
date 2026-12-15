@@ -8,7 +8,7 @@ from circuit_v3 import pwl
 from circuit_v4 import build
 p = dict(soc0=1.0, Qah=0.02, tx=0.1, pas_sortie=0.1, appuis=[1, 40, 285], charge=(250, 280),
          imot=pwl([(0, 0), (2, 0), (2.01, 2)]), ikick=pulse(0, 4, 2, 10e-3, 300e-3, 1e-6, 5),
-         ic={'g1': 12.5, 'gm': 0}, dvmax=0.3)
+         ic={'g1': 12.5, 'gm': 12.5}, dvmax=0.3)
 print('Simulation de 300 s du BMS v4 (environ 1 minute de calcul)...', flush=True)
 t0 = time.time()
 out, p = simulate(p, 300, dt0=5e-3, build_fn=build,

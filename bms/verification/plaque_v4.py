@@ -20,6 +20,7 @@ def emp(nom, r='h'):
         'C': [(0, 0), (2, 0)],              # condensateur céramique (5,08 mm)
         'E': [(0, 0), (1, 0)],              # chimique radial (+, -) pas de 2,54 mm
         'TO92': [(0, 0), (1, 0), (2, 0)],
+        'TO39': [(0, 0), (1, 1), (2, 0)],   # boîtier métal rond (2N1711) : C, B, E ; pattes à 90° sur un cercle de 5,08 mm
         'TO220': [(0, 0), (1, 0), (2, 0)],  # debout
         'TRIM': [(0, 0), (1, 0), (2, 0)],   # ajustable multitour 3296W
         'B2': [(0, 0), (0, 2)],             # bornier à vis 5,08 mm
@@ -41,13 +42,13 @@ def c(nom, e, r, x, y, nets, val, desc=''):
 
 # ---- bord haut : batterie, interrupteurs de puissance, sorties
 c('J1', 'B2', 'h', 1, 1, ['vb', 'bm'], 'BAT', 'batterie : + en haut, - en bas (sorties P+ / P- de la carte de protection 3S)')
-c('M1', 'TO220', 'hr', 4, 1, ['vb', 'vsw', 'g1'], 'IRF4905', 'interrupteur principal : G, D, S')
-c('M4', 'TO220', 'h', 20, 1, ['vsw', 'vmot', 'gm'], 'IRF4905', 'interrupteur des moteurs : S, D, G')
-c('J2', 'B2', 'h', 28, 1, ['vsw', '0'], 'ELEC', '+12 V électronique (buck 5 V de l ESP32 + GPS) et masse')
-c('J3', 'B2', 'h', 28, 5, ['vmot', '0'], 'MOT', '+12 V moteurs (VS des deux LMD18200) et masse')
+c('M1', 'TO220', 'hr', 4, 1, ['vb', 'vsw', 'g1'], 'IRF9530', 'interrupteur principal (électronique) : G, D, S')
+c('M4', 'TO220', 'h', 20, 1, ['vb', 'vmot', 'gm'], 'IRF9530', 'interrupteur des moteurs, alimenté directement par +BAT : S, D, G')
+c('J3', 'B2', 'h', 28, 1, ['vmot', '0'], 'MOT', '+12 V moteurs (VS des deux LMD18200) et masse')
+c('J2', 'B2', 'h', 28, 5, ['vsw', '0'], 'ELEC', '+12 V électronique (GPS, autres modules) et masse')
 # ---- marche / maintien (à gauche)
 c('R7', 'R', 'v', 3, 2, ['vb', 'g1'], '100k')
-c('Q2', 'TO92', 'v', 5, 6, ['g1', 'b2', '0'], 'BC547', 'C, B, E de haut en bas (face plate à droite)')
+c('Q2', 'TO39', 'v', 5, 6, ['g1', 'b2', '0'], '2N1711', 'boîtier métal : C, B, E comme dessiné (ergot à côté de E). Le boîtier est relié au collecteur : il ne doit rien toucher')
 c('R14', 'R', 'v', 7, 7, ['b2', '0'], '100k')
 c('R10', 'R', 'v', 4, 9, ['b2', 'st'], '22k')
 c('D6', 'D', 'vr', 6, 10, ['hg', 'b2'], '1N5819', 'bague (cathode) en haut')
@@ -70,8 +71,8 @@ c('Rb', 'R', 'v', 21, 14, ['s', '0'], '10k')
 c('Cs', 'E', 'h', 23, 15, ['s', '0'], '47 µF', 'chimique : + à gauche')
 c('Rh', 'R', 'h', 13, 15, ['vo', 's'], '1M')
 c('R43', 'R', 'v', 25, 7, ['b10', 'vo'], '10k')
-c('Q10', 'TO92', 'v', 24, 5, ['gm', 'b10', '0'], 'BC547', 'C, B, E de haut en bas (face plate à droite)')
-c('Rgm', 'R', 'v', 23, 1, ['vsw', 'gm'], '100k')
+c('Q10', 'TO39', 'v', 24, 5, ['gm', 'b10', '0'], '2N1711', 'boîtier métal : C, B, E comme dessiné (ergot à côté de E). Le boîtier est relié au collecteur : il ne doit rien toucher')
+c('Rgm', 'R', 'v', 23, 1, ['vb', 'gm'], '100k')
 # ---- mesures et connecteur vers l'ESP32 (en bas)
 c('J5', 'HDR6', 'h', 9, 19, ['v33', 'gp47', 'adc', 'ia', 'msen', '0'], 'ESP32', '3V3, GPIO47, GPIO1, GPIO2, GPIO6, GND')
 c('U3', 'SIP3', 'h', 14, 17, ['vsw', '0', 'v33'], 'TSR 1-2433', 'régulateur 12 V -> 3,3 V 1 A (ou Recom R-78E3.3-1.0) : Vin, GND, Vout, face marquée vers le bas')
@@ -83,12 +84,13 @@ c('R48', 'R', 'v', 26, 15, ['msen', '0'], '22k')
 
 # rails (fil nu de 1 mm² soudé sur toute la longueur) : +12 V électronique en haut, masse en bas
 RAILS = [
-    ('vsw', [(5, 1), (5, 3), (20, 3), (20, 1)]),
-    ('vsw', [(20, 1), (20, 0), (28, 0), (28, 1)]),
+    ('vb', [(1, 1), (0, 1), (0, 5), (1, 5)]),
+    ('vb', [(1, 1), (1, 0), (20, 0), (20, 1)]),     # +BAT -> M1 et M4 (les moteurs ne passent plus par M1)
+    ('vb', [(6, 0), (6, 1)]),
+    ('vmot', [(21, 1), (21, 0), (28, 0), (28, 1)]),
+    ('vsw', [(5, 1), (5, 3), (19, 3)]),
     ('0', [(28, 3), (29, 3), (29, 21), (1, 21)]),
     ('0', [(28, 7), (29, 7)]),
-    ('vb', [(1, 1), (0, 1), (0, 5), (1, 5)]),
-    ('vb', [(1, 1), (1, 0), (6, 0), (6, 1)]),
 ]
 PUISSANCE = {'vb', 'vsw', 'vmot', 'bm', '0'}
 
@@ -105,7 +107,7 @@ def router():
     global HAUTS
     HAUTS = set()
     for nom, v in P.items():
-        if v[0] in ('DIP8', 'TO220', 'B2', 'HDR6', 'TRIM', 'E', 'TO92', 'SIP3'):
+        if v[0] in ('DIP8', 'TO220', 'B2', 'HDR6', 'TRIM', 'E', 'TO92', 'TO39', 'SIP3'):
             HAUTS |= corps(nom)
     pins = trous()
     occ = {p: n for p, (_, _, n) in pins.items() if n != 'nc'}
@@ -223,10 +225,15 @@ def corps(nom):
     pts = [(x + dx, y + dy) for dx, dy in emp(e, r)]
     xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
     x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
-    if e in ('TO92', 'TO220', 'TRIM', 'SIP3'):
+    if e in ('TO92', 'TRIM', 'SIP3'):
         y2 += 1                           # le boîtier déborde d'une rangée
+    if e == 'TO220':                      # 10 mm de large (1 trou de plus de chaque côté), 4,5 mm d'épaisseur + languette
+        x1 -= 1; x2 += 1; y2 += 2
     if e == 'B2':
         x1 -= 1; x2 += 1
+    if e == 'TO39':                       # boîtier rond de 9 mm centré entre C et E
+        cx, cy = (pts[0][0] + pts[2][0]) // 2, (pts[0][1] + pts[2][1]) // 2
+        return {(cx + i, cy + j) for i in range(-2, 3) for j in range(-2, 3) if i * i + j * j <= 4}   # Ø 9,4 mm + marge
     return {(i, j) for i in range(x1, x2 + 1) for j in range(y1, y2 + 1)}
 
 def collisions():
@@ -279,6 +286,13 @@ def dessiner(chemin, pins, pistes, straps):
                 o.append(f'<text x="{xs[0]-4}" y="{ys[0]-14}" font-size="16" font-weight="bold" fill="#d00">+</text>')
             else:
                 o.append(f'<ellipse cx="{mx}" cy="{my}" rx="{s*0.9}" ry="{s*0.45}" fill="#e3a43b" stroke="#7a5"/>')
+        elif e == 'TO39':
+            cx, cy = (xs[0] + xs[2]) / 2, (ys[0] + ys[2]) / 2
+            o.append(f'<circle cx="{cx}" cy="{cy}" r="{s*1.75}" fill="#9aa3ab" stroke="#555" stroke-width="2" opacity="0.92"/>')
+            ex, ey = xs[2] + (xs[2] - cx) * 0.55 + (ys[1] - cy) * -0.55, ys[2] + (ys[2] - cy) * 0.55 + (xs[1] - cx) * -0.55
+            o.append(f'<rect x="{ex - 5}" y="{ey - 5}" width="10" height="10" fill="#555" transform="rotate(45 {ex} {ey})"/>')
+            for k, (px, py) in enumerate(zip(xs, ys)):
+                o.append(f'<text x="{px + 6}" y="{py - 6}" font-size="11" font-weight="bold" fill="#000">{"CBE"[k]}</text>')
         elif e in ('TO92', 'TO220', 'TRIM', 'SIP3'):
             x1, x2 = min(xs) - 12, max(xs) + 12
             h_ = 22 if e == 'TO92' else 26
@@ -328,7 +342,8 @@ def dessiner(chemin, pins, pistes, straps):
            ('Tirets rouges : STRAP = fil isolé soudé côté composants', '#d00', 13),
            ('Chimiques : + marqué en rouge. Diode : bague = cathode.', '#000', 13),
            ('LM358 sur support, encoche vers le bas du plan.', '#000', 13),
-           ('IRF4905 debout, face métal (S D G) comme dessinée.', '#000', 13),
+           ('IRF9530 debout, face métal (S D G) comme dessinée.', '#000', 13),
+           ('2N1711 (rond, métal) : ergot côté E. Boîtier = collecteur, ne doit rien toucher.', '#000', 13),
            ('U3 : régulateur 12 V -> 3,3 V (Vin I, GND G, Vout O) -> 3V3 de l ESP32.', '#000', 13),
            ('4 trous de fixation M3 dans les coins (entretoises 10 mm).', '#000', 13)]
     for k, (t, col, fs) in enumerate(leg):
@@ -342,7 +357,7 @@ def dessiner(chemin, pins, pistes, straps):
 # ---------------------------------------------------------------- optimisation du placement
 FIXES = {'J1', 'J2', 'J3', 'J4', 'J5', 'M1', 'M4', 'Rs'}
 ORIENT = {'R': ('h', 'v', 'hr', 'vr'), 'RS': ('v', 'vr', 'h', 'hr'), 'D': ('h', 'v', 'hr', 'vr'),
-          'C': ('h', 'v'), 'E': ('h', 'v', 'hr', 'vr'), 'TO92': ('h', 'hr', 'v', 'vr'),
+          'C': ('h', 'v'), 'E': ('h', 'v', 'hr', 'vr'), 'TO92': ('h', 'hr', 'v', 'vr'), 'TO39': ('h', 'hr', 'v', 'vr'),
           'TRIM': ('h', 'hr', 'v', 'vr'), 'DIP8': ('h', 'hr'), 'SIP3': ('h', 'hr', 'v', 'vr')}
 COINS = {(0, 0), (L - 1, 0), (0, H - 1), (L - 1, H - 1)}
 
@@ -420,7 +435,7 @@ NOM_NET = {'v33': '+3,3 V (3V3 de l ESP32)', 'vb': '+BAT', 'bm': '-BAT (avant le
            'ia': 'GPIO2 (courant)', 'ref': 'référence 2,495 V', 's': 'entrée + de U1B (seuil)', 'rtm': 'entre Rt1 et RV1',
            'vo': 'sortie U1B (moteurs autorisés)', 'b10': 'base de Q10', 'c10': 'collecteur de Q10', 'gm': 'grille de M4',
            'adc': 'GPIO1 (tension)', 'msen': 'GPIO6 (moteurs alimentés)'}
-BROCHE = {'TO220': 'SDG', 'DIP8': '12345678', 'TRIM': '123', 'B2': '12', 'HDR6': '123456', 'SIP3': ['Vin', 'GND', 'Vout']}
+BROCHE = {'TO220': 'SDG', 'TO39': 'CBE', 'DIP8': '12345678', 'TRIM': '123', 'B2': '12', 'HDR6': '123456', 'SIP3': ['Vin', 'GND', 'Vout']}
 
 def nom_broche(nom, i):
     e = P[nom][0]
@@ -451,7 +466,7 @@ def nomenclature():
         if e == 'R': cle = ('Résistance 1/4 W 1 %', val)
         elif e == 'C': cle = ('Condensateur céramique', val)
         elif e == 'E': cle = ('Condensateur chimique 25 V', val)
-        else: cle = ({'RS': 'Résistance de puissance', 'D': 'Diode Schottky', 'TO92': 'Boîtier TO-92', 'TO220': 'MOSFET canal P TO-220',
+        else: cle = ({'RS': 'Résistance de puissance', 'D': 'Diode Schottky', 'TO92': 'Boîtier TO-92', 'TO39': 'Transistor NPN boîtier métal TO-39', 'TO220': 'MOSFET canal P TO-220',
                       'TRIM': 'Résistance ajustable multitour', 'DIP8': 'Double ampli-op DIP-8 (+ support 8 broches)',
                       'B2': 'Bornier à vis 2 points, pas 5,08 mm', 'HDR6': 'Barrette mâle 6 broches, pas 2,54 mm',
                       'SIP3': 'Régulateur à découpage 12 V -> 3,3 V, 1 A, 3 broches'}[e], val)

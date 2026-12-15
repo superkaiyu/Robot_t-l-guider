@@ -23,6 +23,11 @@ def sig(x):
 def porte(t, a, b):
     return min(max((t - a) / 1e-3, 0), 1) - min(max((t - b) / 1e-3, 0), 1)
 
+# modèles simplifiés des composants réels
+#  IRF9530 : P-MOS 100 V 12 A, Rds(on) 0,30 ohm max à Vgs = -10 V, seuil -2 à -4 V -> Kp = 1/(0,30 x 7) = 0,48
+#  2N1711  : NPN TO-39, 50 V 0,5 A ; gain pris bas (100) par prudence, il est très largement suffisant ici
+MODELES = {'IRF9530': (0.48, 3.0), '2N1711': (100,)}
+
 COMPOSANTS = {   # nom : (type, valeur, {broche: net})  -- utilisé aussi pour dessiner le schéma et la plaque
     'Rint': ('R', 0.15, ('vb', 'bi')), 'Rs': ('R', 0.05, ('0', 'bm')),
     # marche / maintien : START ou GPIO47 -> base de Q2 -> Q2 tire la grille de M1 à la masse
@@ -34,13 +39,15 @@ COMPOSANTS = {   # nom : (type, valeur, {broche: net})  -- utilisé aussi pour d
     'Rz': ('R', 4.7e3, ('vsw', 'ref')), 'Rt': ('R', 25.3e3, ('vsw', 's')), 'Rb': ('R', 10e3, ('s', '0')),
     'Ri': ('R', 27e3, ('va', 's')), 'Rh': ('R', 1e6, ('vo', 's')), 'Cs': ('C', 47e-6, ('s', '0')),
     # commande de M4
-    'R43': ('R', 10e3, ('vo', 'b10')), 'Rgm': ('R', 100e3, ('vsw', 'gm')),
+    'R43': ('R', 10e3, ('vo', 'b10')), 'Rgm': ('R', 100e3, ('vb', 'gm')),
     # mesures pour l'ESP32
     'R47': ('R', 100e3, ('vmot', 'msen')), 'R48': ('R', 22e3, ('msen', '0')),
     'R1': ('R', 30e3, ('vsw', 'adc')), 'R2': ('R', 10e3, ('adc', '0')),
     'Cin': ('C', 470e-6, ('vsw', '0')), 'Cmot': ('C', 220e-6, ('vmot', '0')), 'Cout': ('C', 100e-6, ('vout', '0')),
-    'M1': ('PM', 'PM1', ('vsw', 'g1', 'vb')), 'M4': ('PM', 'PM1', ('vmot', 'gm', 'vsw')),
-    'Q2': ('NPN', 'BC547', ('g1', 'b2', '0')), 'Q10': ('NPN', 'BC547', ('gm', 'b10', '0')),
+    # M1 n'alimente que l'électronique ; M4 prend les moteurs directement sur +BAT (vb) :
+    # le courant des moteurs ne traverse qu'un seul IRF9530 (0,3 ohm)
+    'M1': ('PM', 'IRF9530', ('vsw', 'g1', 'vb')), 'M4': ('PM', 'IRF9530', ('vmot', 'gm', 'vb')),
+    'Q2': ('NPN', '2N1711', ('g1', 'b2', '0')), 'Q10': ('NPN', '2N1711', ('gm', 'b10', '0')),
     'D6': ('D', '1N5819', ('hg', 'b2')),
     # modèle de la sortie du LM358 (pas sur la carte)
     'Roo': ('R', 100, ('voo', 'vo')), 'Coo': ('C', 10e-9, ('vo', '0')),
@@ -58,8 +65,8 @@ def build(p):
     for nom, (k, v, n) in COMPOSANTS.items():
         if k == 'R': R(n[0], n[1], v)
         elif k == 'C': C(n[0], n[1], v)
-        elif k == 'PM': c.add('PM', c.n(n[0]), c.n(n[1]), c.n(n[2]))
-        elif k == 'NPN': c.add('NPN', c.n(n[0]), c.n(n[1]), -1 if n[2] == '0' else c.n(n[2]))
+        elif k == 'PM': c.add('PM', c.n(n[0]), c.n(n[1]), c.n(n[2]), *MODELES[v])
+        elif k == 'NPN': c.add('NPN', c.n(n[0]), c.n(n[1]), -1 if n[2] == '0' else c.n(n[2]), *MODELES[v])
         elif k == 'D': c.add('D', c.n(n[0]), c.n(n[1]), 1e-8, 1.05)
     # batterie : f.é.m. entre bi et la borne - (bm) ; le shunt Rs relie bm à la masse du robot
     c.add('BV', c.n('bi'), c.n('bm'), lambda V, t: ocv(st['soc']), [])
@@ -109,5 +116,5 @@ def build(p):
     c.add('BV', c.n('gp47'), -1, lambda V, t: 0.0 if prog['off'] else 3.3 * V('en') * sig(20 * (V('enb') - 0.5)), ['en', 'enb'])
     for nd in ['g1', 'b2', 'hg', 'st', 'ninv', 'va', 'ref', 's', 'b10', 'c10', 'gm', 'msen', 'bm', 'gp47', 'voo']:
         C(nd, '0', 100e-12)
-    C('g1', 'vb', 2e-9); C('gm', 'vsw', 2e-9)
+    C('g1', 'vb', 2e-9); C('gm', 'vb', 2e-9)   # capacités grille-source des deux MOSFET (source = +BAT)
     return c, st

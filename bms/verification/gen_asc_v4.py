@@ -52,7 +52,7 @@ V('Vtx', 'PULSE(0 1 0.02 0.5m 0.5m 4m 40m)', 'tx')
 
 S = Schema(DEF)
 m = S.mettre
-PL = 1104      # ligne de puissance : batterie -> M1 -> M4 -> moteurs
+PL = 1104      # ligne de puissance : batterie -> M1 -> électronique ; batterie -> M4 -> moteurs
 
 # ---- batterie (en bas à gauche) : + sur la ligne, - (bm) -> shunt Rs -> masse du robot
 m('Rint', 'R0', '1', 192, PL)
@@ -123,14 +123,14 @@ m('Vmot', 'R0', '+', 960, PL + 736)
 m('Vkick', 'R0', '+', 1232, PL + 736)
 m('Vtx', 'R0', '+', 1504, PL + 736)
 
-ETIQ = {'vb': ('Rint', '1'), 'bm': ('Bemf', '-'), 'b2': ('R14', '1'), 'g1': ('M1', 'G'), 'vsw': ('Rt', '1'), 'vmot': ('M4', 'D'),
+ETIQ = {'vb': ('Rint', '1'), 'bm': ('Bemf', '-'), 'b2': ('R14', '1'), 'g1': ('M1', 'G'), 'gm': ('M4', 'G'), 'vsw': ('Rt', '1'), 'vmot': ('M4', 'D'),
         'st': ('Bstart', '+'), 'gp47': ('Bhold', '+'), 'va': ('U1A', '+'), 'ia': ('Ria', '1'), 'vo': ('Coo', '1'),
         'adc': ('R2', '1'), 'msen': ('R48', '1'), 'soc': ('Bsoc', '+'), 'en': ('Ben', '+'), 'vit': ('Bvit', '+'),
         'vfil': ('Cfil', '1'), 'vout': ('Cout', '1'), 'enb': ('Cboot', '1'), 'run': ('Brun', '+'), 'off': ('Boff', '+'), 'imot': ('Vmot', '+'), 'ikick': ('Vkick', '+'), 'tx': ('Vtx', '+')}
 
 TEXTES = [
     (96, -208, 4, ';BMS 3S SIMPLE (v4) : coupure MATERIELLE des moteurs a 25 %, redemarrage basse consommation, arret a 10 % par l ESP32'),
-    (96, -144, 2, ';A souder sur une plaque a pastilles : LM358 (U1), TL431 (U2), 2 P-MOS IRF4905, 2 BC547, shunt 0,05 ohm. Charge et protection des cellules : carte de protection 3S du commerce.'),
+    (96, -144, 2, ';A souder sur une plaque a pastilles : LM358 (U1), TL431 (U2), 2 P-MOS IRF9530, 2 NPN 2N1711, shunt 0,05 ohm. Charge et protection des cellules : carte de protection 3S du commerce.'),
     (96, -112, 2, ';Tout est relie par des FILS (croix sans point = pas de contact). Noms en couleur : courbes, et entrees lues par les sources B (LM358 : ninv, s, ref ; modele de l ESP32).'),
     (96, -64, 2, ';Capacite ACCELEREE (Qah = 0,02 Ah) pour tout voir en 300 s. Courbes conseillees : V(vb,bm) V(vsw) V(vout) V(vmot) V(vo) V(soc) I(Rint)'),
     (760, 400, 3, ';1) MARCHE / MAINTIEN : START ou GPIO47 (Bhold) -> Q2 -> M1'),
@@ -143,9 +143,9 @@ TEXTES = [
     (2100, PL + 640, 3, ';8) SORTIE 3,3 V DU MODULE BUCK -> broche 3V3 de l ESP32 (vout)'),
     (96, PL + 976, 3, ';SCENARIO (300 s)'),
     (96, PL + 1024, 2, ';1 s START : robot complet ; au-dessus de 90 % le programme ralentit (courant divise par 2).'),
-    (96, PL + 1056, 2, ';~29 s : batterie a 25 % (tension + courant x 0,22 ohm) -> U1B bascule : moteurs coupes NET par M4. 3 s plus tard l ESP32 eteint tout (GPIO47).'),
+    (96, PL + 1056, 2, ';~31 s : batterie a 25 % (tension + courant x 0,22 ohm) -> U1B bascule : moteurs coupes NET par M4. 3 s plus tard l ESP32 eteint tout (GPIO47).'),
     (96, PL + 1088, 2, ';40 s START : U1B reste bas (batterie sous 41 %) -> BASSE CONSOMMATION, ESP32 + WiFi + IHM seulement.'),
-    (96, PL + 1120, 2, ';~231 s : 10 % -> l ESP32 eteint tout. 250-280 s : batterie rechargee (chargeur sur la batterie). 285 s START : les moteurs repartent.'),
+    (96, PL + 1120, 2, ';~208 s : 10 % -> l ESP32 eteint tout. 250-280 s : batterie rechargee (chargeur sur la batterie). 285 s START : les moteurs repartent.'),
     (96, PL + 1152, 2, ';Robot eteint : 0 uA pris par la carte (tout est apres M1). La carte de protection 3S coupe la batterie si une cellule descend sous ~2,8 V.'),
     (2000, PL + 976, 3, ';DIRECTIVES SPICE (ne pas toucher)'),
 ]
@@ -156,10 +156,10 @@ DIRECTIVES = [
     '.func appui(t) {porte(t,1,2.5)+porte(t,40,41.5)+porte(t,285,286.5)} ; appuis de 1,5 s sur START',
     '.func chargeur(t) {porte(t,250,280)} ; chargeur 12,6 V / 3 A branche sur la batterie de 250 a 280 s',
     '.func tl431(r,k) {5m/(1+exp(limit(-(r-2.495)/1m,-60,60)))*limit((k-2)/0.5,0,1)+1n*k}',
-    '.model BC547 NPN(Is=1e-14 Bf=250 Br=5 Vaf=100 Cje=10p Cjc=5p Rb=10 Rc=1)',
-    '.model PM1 PMOS(Level=1 Vto=-3 Kp=8 Lambda=0.01 Cgso=2n Cgdo=1n Is=1e-12)',
+    '.model 2N1711 NPN(Is=1e-14 Bf=100 Br=5 Vaf=100 Cje=25p Cjc=10p Rb=10 Rc=1) ; NPN TO-39, gain pris bas par prudence',
+    '.model IRF9530 PMOS(Level=1 Vto=-3 Kp=0.48 Lambda=0.01 Cgso=0.5n Cgdo=0.3n Is=1e-12) ; 0,30 ohm max a Vgs=-10 V',
     '.model DSK D(Is=1e-8 N=1.05 Rs=0.5 Cjo=10p)',
-    '.ic V(b2)=0 V(vsw)=0 V(vmot)=0 V(vout)=0 V(g1)=12.5',
+    '.ic V(b2)=0 V(vsw)=0 V(vmot)=0 V(vout)=0 V(g1)=12.5 V(gm)=12.5',
     '.options gmin=1e-10 reltol=0.003',
     '.tran 0 300 0 5m',
 ]
@@ -183,15 +183,18 @@ def placer_textes(textes):
 
 def construire():
     S.rail('vb', (192, PL), S.broches('M1')['S'][0])
-    S.rail('vsw', S.broches('M1')['D'][0], S.broches('M4')['S'][0])
+    S.rail('vsw', S.broches('M1')['D'][0], (S.broches('R1')['1'][0][0], PL))
+    # +BAT -> M4 : les moteurs sont pris directement sur la batterie (passe sous le bloc des charges)
+    xm4 = S.broches('M4')['S'][0][0]
+    S.rail('vb', (1648, PL), (1648, PL + 384), (xm4 - 48, PL + 384), (xm4 - 48, PL), S.broches('M4')['S'][0])
     S.orienter_symetriques(fixes=('Rint',))
     for net, (nom, b) in ETIQ.items():
         S.etiq[net] = [pt for bb, (pt, d) in S.broches(nom).items() if DEF[nom][3][bb] == net][0]
     return S.router(bornes=(32, 48, 4300, 2000))
 
 # Variante « longue durée » : même schéma, vraie batterie 2,2 Ah, roulage par cycles, ~8 h simulées.
-# Mêmes réglages que longue_duree.py (simulateur Python), qui trouve : moteurs coupés à ~6030 s (25 %),
-# extinction à ~27 800 s (10 %). Deux appuis sur START après la coupure (6400 et 7200 s) : si le premier
+# Mêmes réglages que longue_duree.py (simulateur Python), qui trouve : moteurs coupés à ~6180 s (25 %),
+# extinction à ~27 440 s (10 %). Deux appuis sur START après la coupure (6400 et 7200 s) : si le premier
 # tombe trop tôt, le second rallume quand même l'électronique seule.
 LONGUE = [
     ('SYMATTR Value PWL(0 0 2 0 2.01 2)', 'SYMATTR Value PULSE(0 1.5 2.5 1m 1m 60 90)'),
@@ -202,10 +205,10 @@ LONGUE = [
     (';SCENARIO (300 s)', ';SCENARIO LONGUE DUREE (8 h)'),
     (';1 s START : robot complet ; au-dessus de 90 % le programme ralentit (courant divise par 2).',
      ';1 s START. Le robot roule 60 s (1,5 A, pointe 3 A pendant 1 s) puis s arrete 30 s, en boucle. Ralenti au-dessus de 90 %.'),
-    (';~29 s : batterie a 25 %', ';~6030 s (1 h 41) : batterie a 25 %'),
+    (';~31 s : batterie a 25 %', ';~6180 s (1 h 43) : batterie a 25 %'),
     (';40 s START : U1B reste bas', ';6400 s et 7200 s START : U1B reste bas'),
-    (';~231 s : 10 % -> l ESP32 eteint tout. 250-280 s : batterie rechargee (chargeur sur la batterie). 285 s START : les moteurs repartent.',
-     ';~27800 s (7 h 44) : 10 % -> l ESP32 eteint tout ; la batterie ne debite plus rien. Tracer I(Rint) et V(soc) sur toute la duree.'),
+    (';~208 s : 10 % -> l ESP32 eteint tout. 250-280 s : batterie rechargee (chargeur sur la batterie). 285 s START : les moteurs repartent.',
+     ';~27440 s (7 h 37) : 10 % -> l ESP32 eteint tout ; la batterie ne debite plus rien. Tracer I(Rint) et V(soc) sur toute la duree.'),
     ('!.param Qah=0.02 ', '!.param Qah=2.2 '),
     ('!.func appui(t) {porte(t,1,2.5)+porte(t,40,41.5)+porte(t,285,286.5)}', '!.func appui(t) {porte(t,1,2.5)+porte(t,6400,6401.5)+porte(t,7200,7201.5)}'),
     ('!.func chargeur(t) {porte(t,250,280)} ; chargeur 12,6 V / 3 A branche sur la batterie de 250 a 280 s',
