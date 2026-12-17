@@ -449,7 +449,7 @@ def apercu_svg(chemin_asc, sortie, taille):
             q = l.split(' ', 5); t = q[5][1:].replace('&', '&amp;').replace('<', '&lt;')
             o.append('<text x="%s" y="%s" font-size="%d" fill="#063" stroke="none">%s</text>' % (q[1], q[2], 22 if q[4] == '3' else 15, t[:190]))
     o.append('</g></svg>')
-    open(sortie, 'w').write('\n'.join(o))
+    open(sortie, 'w', encoding='utf-8').write('\n'.join(o))
 
 
 def conflits(S, marge=16):

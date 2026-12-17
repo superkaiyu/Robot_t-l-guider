@@ -351,7 +351,7 @@ def dessiner(chemin, pins, pistes, straps):
     for (i, j) in ((0, 0), (L - 1, 0), (0, H - 1), (L - 1, H - 1)):
         o.append(f'<circle cx="{X(i)}" cy="{Y(j)}" r="11" fill="none" stroke="#000" stroke-width="2"/>')
     o.append('</svg>')
-    open(chemin, 'w').write('\n'.join(o))
+    open(chemin, 'w', encoding='utf-8').write('\n'.join(o))
 
 
 # ---------------------------------------------------------------- optimisation du placement
