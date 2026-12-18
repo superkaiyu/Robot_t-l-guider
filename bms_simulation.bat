@@ -11,6 +11,7 @@ echo === Carte simple (v4) ===
 %PY% longue_duree.py
 %PY% gen_asc_v4.py
 %PY% plaque_v4.py
+%PY% carte_verte.py
 echo === Version avancee (v3) ===
 %PY% run_v3.py
 %PY% tests_v3.py

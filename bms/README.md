@@ -15,6 +15,7 @@ Une petite carte **7 × 9 cm**, à souder à l'étain sur une plaque à pastille
 | `BMS_simple_25pct.asc` | Schéma LTspice câblé, avec simulation de 300 s (batterie accélérée). |
 | `BMS_simple_longue_duree.asc` | Le même schéma avec la vraie batterie (2,2 Ah) : décharge complète, environ 8 h simulées. |
 | [`BMS_simple_consommation.svg`](BMS_simple_consommation.svg) | Courbes de consommation sur une décharge complète (voir plus bas). |
+| [`BMS_carte_verte_plan.svg`](BMS_carte_verte_plan.svg) + [`BMS_carte_verte_montage.md`](BMS_carte_verte_montage.md) | Variante pour la **carte verte à bandes sans trous** (composants soudés à plat sur le dessus) : plan, liste des composants, ponts de soudure et fils. Géométrie mesurée sur photo : 6 colonnes A-F de 19 bandes, LM358 déjà soudé en B7-B10 / C7-C10 (broche 1 en B7). |
 | `Explication_Composants_Carte_Alimentation-v3.xlsx` | Classeur Excel : rôle et calcul de chaque composant, calculateur (seuils, chauffe, autonomie), code expliqué étape par étape, manipulations à faire (simulation, fabrication, essais réels). |
 | `BMS_coupure_materielle_25pct.asc` + [`README_v3_avancee.md`](README_v3_avancee.md) | Ancienne version avancée (v3), plus complète mais beaucoup plus difficile à souder. |
 
