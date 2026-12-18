@@ -381,11 +381,34 @@ def tableau():
     return '\n'.join(L)
 
 
+ORDRE = """## Ordre de soudage (cocher au fur et à mesure)
+
+Avant tout : étamer légèrement chaque point avant d'y poser une patte ; pattes coupées à 2-3 mm et pliées à plat ;
+après CHAQUE étape, contrôler au multimètre (continuité) qu'aucune bande ne touche un rail ou une bande voisine
+par erreur.
+
+1. [ ] **Contrôle du LM358 déjà soudé** : aucune paire de broches voisines ne bipe, sauf 3-4 (masse). Rien ne bipe entre la rangée 11 et les broches.
+2. [ ] **Ponts de soudure** (carrés jaunes, tableau « Pont de soudure ») : un petit pont d'étain entre le bout de la bande et le rail. Après chaque pont, vérifier qu'il touche le BON rail (V1/V2, V3/V4 et V5/V6 sont collés deux à deux).
+3. [ ] **Fils entre rails** en haut (H1-V6, H2-V3, H3-V2, H3-V4, H3-V5, H3-L1) et **renforts 1 mm²** le long de H1 et V6.
+4. [ ] **Petits fils isolés** (pointillés bleus), dont les deux qui partent des broches 1 et 2 du LM358.
+5. [ ] **Résistances couchées** (Ri, Ria, Rt1, Rh, R10, R43, R47), puis **Rin** et **Rs** à cheval sur les rails L1 / L2.
+6. [ ] **Résistances debout** et **D6** (bague en D5).
+7. [ ] **Cdec** (à cheval sur V3 / V4), **Cs** et **C3** (le + là où le plan l'indique).
+8. [ ] **TL431**, **RV1** (patte 3 coupée), **U3** (ordre Vin-GND-Vout vérifié sur sa fiche).
+9. [ ] **2N1711** (test diode avant : B→E et B→C ≈ 0,6 V), boîtier surélevé de 3 mm.
+10. [ ] **IRF9530** à plat sur P1/P2, face marquée contre la carte, pattes vers la gauche.
+11. [ ] **Fils de puissance** : + batterie sur O1, − batterie et GND moteurs en bas de L2 / L1, VS moteurs sur O5 (1 mm²).
+12. [ ] **Fils vers l'ESP32** et vers le bouton START.
+13. [ ] **Contrôle final** avec le tableau des nets de `BMS_simple_cablage.md` (mêmes nets que la plaque percée) : pas de bip entre +BAT et GND, ≈ 0,05 Ω entre −BAT et GND.
+14. [ ] **Premier essai** à l'alimentation de labo (12 V, limite 100 mA), comme dans l'onglet « Manips utilisateur » de l'Excel.
+"""
+
+
 if __name__ == '__main__':
     e = verifier()
     print('erreurs :', e or 'aucune')
     dessiner(os.path.join(ICI, '..', 'BMS_carte_verte_plan.svg'))
     open(os.path.join(ICI, '..', 'BMS_carte_verte_montage.md'), 'w', encoding='utf-8').write(
         '# BMS simple sur la carte verte (bandes sans trous)\n\nGénéré par `verification/carte_verte.py` (liaisons vérifiées '
-        'automatiquement). Plan : `BMS_carte_verte_plan.svg`.\n\n' + tableau() + '\n')
+        'automatiquement). Plan : `BMS_carte_verte_plan.svg`.\n\n' + ORDRE + '\n\n' + tableau() + '\n')
     sys.exit(1 if e else 0)
